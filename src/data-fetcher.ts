@@ -10,14 +10,8 @@ export class DataFetcher {
    * Fetch stock data from Yahoo Finance
    */
   static async fetchStockData(symbol: string): Promise<StockData> {
-    try {
-      const yfinanceFetcher = new YFinanceDataFetcher();
-      return await yfinanceFetcher.fetchStockData(symbol);
-    } catch (error) {
-      throw new Error(
-        `Failed to fetch data for ${symbol}: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
+    const yfinanceFetcher = new YFinanceDataFetcher();
+    return yfinanceFetcher.fetchStockData(symbol);
   }
 
   /**
@@ -244,110 +238,104 @@ export class YFinanceDataFetcher {
   }
   
   async fetchStockData(symbol: string): Promise<StockData> {
-    try {
-      await YFinanceDataFetcher.throttle();
-      const yearStart = new Date(new Date().getFullYear(), 0, 1)
-      const chart = await YFinanceDataFetcher.yahooFinance.chart(symbol, {
-        period1: yearStart,
-        interval: '1d'
-      })
+    await YFinanceDataFetcher.throttle();
+    const yearStart = new Date(new Date().getFullYear(), 0, 1)
+    const chart = await YFinanceDataFetcher.yahooFinance.chart(symbol, {
+      period1: yearStart,
+      interval: '1d'
+    })
 
-      await YFinanceDataFetcher.throttle()
-      const fundamentals = await YFinanceDataFetcher.yahooFinance.fundamentalsTimeSeries(symbol, {
-        period1: new Date(Date.now() - 5 * 365 * 24 * 60 * 60 * 1000),
-        type: 'quarterly',
-        module: 'all'
-      })
+    await YFinanceDataFetcher.throttle()
+    const fundamentals = await YFinanceDataFetcher.yahooFinance.fundamentalsTimeSeries(symbol, {
+      period1: new Date(Date.now() - 5 * 365 * 24 * 60 * 60 * 1000),
+      type: 'quarterly',
+      module: 'all'
+    })
 
-      type FundamentalsRecord = (typeof fundamentals)[number]
-      type AllFundamentalsRecord = Extract<FundamentalsRecord, { TYPE: 'ALL' }>
-      const quarters = fundamentals
-        .filter((record): record is AllFundamentalsRecord => record.TYPE === 'ALL')
-        .sort((a, b) => a.date.getTime() - b.date.getTime())
-      if (quarters.length === 0) {
-        throw new Error(`Yahoo Finance returned no financial time-series data for ${symbol}`)
-      }
+    type FundamentalsRecord = (typeof fundamentals)[number]
+    type AllFundamentalsRecord = Extract<FundamentalsRecord, { TYPE: 'ALL' }>
+    const quarters = fundamentals
+      .filter((record): record is AllFundamentalsRecord => record.TYPE === 'ALL')
+      .sort((a, b) => a.date.getTime() - b.date.getTime())
+    if (quarters.length === 0) {
+      throw new Error('Yahoo Finance returned no financial time-series data')
+    }
 
-      const price = finiteNumber(chart.meta.regularMarketPrice)
-      if (price === null || price <= 0) {
-        throw new Error(`Yahoo Finance returned no valid chart price for ${symbol}`)
-      }
+    const price = finiteNumber(chart.meta.regularMarketPrice)
+    if (price === null || price <= 0) {
+      throw new Error('Yahoo Finance returned no valid chart price')
+    }
 
-      const latest = quarters[quarters.length - 1]
-      const previousYear = quarters.length >= 5 ? quarters[quarters.length - 5] : null
-      const latestEquity = finiteNumber(
-        latest.stockholdersEquity ?? latest.totalEquityGrossMinorityInterest ?? latest.commonStockEquity
-      )
-      const previousEquity = previousYear
-        ? finiteNumber(previousYear.stockholdersEquity ?? previousYear.totalEquityGrossMinorityInterest ?? previousYear.commonStockEquity)
-        : null
-      const averageEquity = latestEquity !== null && previousEquity !== null
-        ? (latestEquity + previousEquity) / 2
-        : latestEquity
-      const shares = finiteNumber(
-        latest.ordinarySharesNumber ?? latest.shareIssued ?? latest.dilutedAverageShares
-      )
-      const ttmRevenue = sumLastFourQuarters(quarters, 'totalRevenue')
-      const priorTtmRevenue = sumLastFourQuarters(quarters, 'totalRevenue', quarters.length - 4)
-      const ttmNetIncome = sumLastFourQuarters(quarters, 'netIncome')
-      const priorTtmNetIncome = sumLastFourQuarters(quarters, 'netIncome', quarters.length - 4)
-      const eps = sumLastFourQuarters(quarters, 'dilutedEPS')
-        ?? sumLastFourQuarters(quarters, 'basicEPS')
-      const annualDividends = sumLastFourQuarters(quarters, 'dividendPerShare')
-      const bookValue = latestEquity !== null && shares !== null && shares > 0
-        ? latestEquity / shares
-        : null
-      const fiftyTwoWeekHigh = finiteNumber(chart.meta.fiftyTwoWeekHigh)
-      const fiftyTwoWeekLow = finiteNumber(chart.meta.fiftyTwoWeekLow)
-      const pricePosition = fiftyTwoWeekLow !== null &&
-        fiftyTwoWeekHigh !== null &&
-        fiftyTwoWeekHigh !== fiftyTwoWeekLow
-        ? ((price - fiftyTwoWeekLow) / (fiftyTwoWeekHigh - fiftyTwoWeekLow)) * 100
-        : null
-      const ytdBaseline = finiteNumber(chart.meta.chartPreviousClose)
-      const ytdChange = ytdBaseline !== null && ytdBaseline > 0
-        ? ((price - ytdBaseline) / ytdBaseline) * 100
-        : null
-      const currentAssets = finiteNumber(latest.currentAssets)
-      const currentLiabilities = finiteNumber(latest.currentLiabilities)
-      const totalDebt = finiteNumber(latest.totalDebt)
+    const latest = quarters[quarters.length - 1]
+    const previousYear = quarters.length >= 5 ? quarters[quarters.length - 5] : null
+    const latestEquity = finiteNumber(
+      latest.stockholdersEquity ?? latest.totalEquityGrossMinorityInterest ?? latest.commonStockEquity
+    )
+    const previousEquity = previousYear
+      ? finiteNumber(previousYear.stockholdersEquity ?? previousYear.totalEquityGrossMinorityInterest ?? previousYear.commonStockEquity)
+      : null
+    const averageEquity = latestEquity !== null && previousEquity !== null
+      ? (latestEquity + previousEquity) / 2
+      : latestEquity
+    const shares = finiteNumber(
+      latest.ordinarySharesNumber ?? latest.shareIssued ?? latest.dilutedAverageShares
+    )
+    const ttmRevenue = sumLastFourQuarters(quarters, 'totalRevenue')
+    const priorTtmRevenue = sumLastFourQuarters(quarters, 'totalRevenue', quarters.length - 4)
+    const ttmNetIncome = sumLastFourQuarters(quarters, 'netIncome')
+    const priorTtmNetIncome = sumLastFourQuarters(quarters, 'netIncome', quarters.length - 4)
+    const eps = sumLastFourQuarters(quarters, 'dilutedEPS')
+      ?? sumLastFourQuarters(quarters, 'basicEPS')
+    const annualDividends = sumLastFourQuarters(quarters, 'dividendPerShare')
+    const bookValue = latestEquity !== null && shares !== null && shares > 0
+      ? latestEquity / shares
+      : null
+    const fiftyTwoWeekHigh = finiteNumber(chart.meta.fiftyTwoWeekHigh)
+    const fiftyTwoWeekLow = finiteNumber(chart.meta.fiftyTwoWeekLow)
+    const pricePosition = fiftyTwoWeekLow !== null &&
+      fiftyTwoWeekHigh !== null &&
+      fiftyTwoWeekHigh !== fiftyTwoWeekLow
+      ? ((price - fiftyTwoWeekLow) / (fiftyTwoWeekHigh - fiftyTwoWeekLow)) * 100
+      : null
+    const ytdBaseline = finiteNumber(chart.meta.chartPreviousClose)
+    const ytdChange = ytdBaseline !== null && ytdBaseline > 0
+      ? ((price - ytdBaseline) / ytdBaseline) * 100
+      : null
+    const currentAssets = finiteNumber(latest.currentAssets)
+    const currentLiabilities = finiteNumber(latest.currentLiabilities)
+    const totalDebt = finiteNumber(latest.totalDebt)
 
-      return {
-        symbol: symbol.toUpperCase(),
-        company_name: chart.meta.longName || chart.meta.shortName || symbol.toUpperCase(),
-        analyst_recommendation: null,
-        price,
-        pe_ratio: eps !== null && eps !== 0 ? price / eps : null,
-        pb_ratio: bookValue !== null && bookValue > 0 ? price / bookValue : null,
-        dividend_yield: annualDividends !== null && annualDividends > 0
-          ? Math.min((annualDividends / price) * 100, 20)
-          : 0,
-        debt_to_equity: totalDebt !== null && latestEquity !== null && latestEquity !== 0
-          ? (totalDebt / latestEquity) * 100
-          : null,
-        current_ratio: currentAssets !== null && currentLiabilities !== null && currentLiabilities !== 0
-          ? currentAssets / currentLiabilities
-          : null,
-        roe: ttmNetIncome !== null && averageEquity !== null && averageEquity !== 0
-          ? (ttmNetIncome / averageEquity) * 100
-          : 0,
-        earnings_per_share: eps,
-        book_value_per_share: bookValue,
-        market_cap: shares !== null ? price * shares : null,
-        fifty_two_week_high: fiftyTwoWeekHigh,
-        fifty_two_week_low: fiftyTwoWeekLow,
-        profit_margin: ttmNetIncome !== null && ttmRevenue !== null && ttmRevenue !== 0
-          ? (ttmNetIncome / ttmRevenue) * 100
-          : null,
-        earnings_growth: calculateGrowth(ttmNetIncome, priorTtmNetIncome),
-        revenue_growth: calculateGrowth(ttmRevenue, priorTtmRevenue),
-        price_position: pricePosition,
-        ytd_change: ytdChange
-      }
-    } catch (error) {
-      throw new Error(
-        `Failed to fetch data from yfinance for ${symbol}: ${error instanceof Error ? error.message : String(error)}`
-      );
+    return {
+      symbol: symbol.toUpperCase(),
+      company_name: chart.meta.longName || chart.meta.shortName || symbol.toUpperCase(),
+      analyst_recommendation: null,
+      price,
+      pe_ratio: eps !== null && eps !== 0 ? price / eps : null,
+      pb_ratio: bookValue !== null && bookValue > 0 ? price / bookValue : null,
+      dividend_yield: annualDividends !== null && annualDividends > 0
+        ? Math.min((annualDividends / price) * 100, 20)
+        : 0,
+      debt_to_equity: totalDebt !== null && latestEquity !== null && latestEquity !== 0
+        ? (totalDebt / latestEquity) * 100
+        : null,
+      current_ratio: currentAssets !== null && currentLiabilities !== null && currentLiabilities !== 0
+        ? currentAssets / currentLiabilities
+        : null,
+      roe: ttmNetIncome !== null && averageEquity !== null && averageEquity !== 0
+        ? (ttmNetIncome / averageEquity) * 100
+        : 0,
+      earnings_per_share: eps,
+      book_value_per_share: bookValue,
+      market_cap: shares !== null ? price * shares : null,
+      fifty_two_week_high: fiftyTwoWeekHigh,
+      fifty_two_week_low: fiftyTwoWeekLow,
+      profit_margin: ttmNetIncome !== null && ttmRevenue !== null && ttmRevenue !== 0
+        ? (ttmNetIncome / ttmRevenue) * 100
+        : null,
+      earnings_growth: calculateGrowth(ttmNetIncome, priorTtmNetIncome),
+      revenue_growth: calculateGrowth(ttmRevenue, priorTtmRevenue),
+      price_position: pricePosition,
+      ytd_change: ytdChange
     }
   }
 }
