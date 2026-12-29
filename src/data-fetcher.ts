@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { StockData } from './types';
 import * as dotenv from 'dotenv';
+import YahooFinance from 'yahoo-finance2';
 
 dotenv.config();
 
@@ -195,6 +196,11 @@ export class AlphaVantageDataFetcher {
 export class YFinanceDataFetcher {
   private static lastRequestTime = 0;
   private static readonly MIN_DELAY_MS = 1000;
+  // Keep Yahoo's in-memory cookie and crumb cache across ticker requests.
+  private static readonly yahooFinance = new YahooFinance({
+    suppressNotices: ['yahooSurvey'],
+    validation: { logErrors: false }
+  });
   
   private static async throttle() {
     const now = Date.now();
@@ -212,16 +218,9 @@ export class YFinanceDataFetcher {
       // Apply rate limiting before each Yahoo Finance request.
       await YFinanceDataFetcher.throttle();
       
-      // Import yahoo-finance2 - v11+ requires instantiation
-      const YahooFinance = require('yahoo-finance2').default;
-      const yf = new YahooFinance({ 
-        suppressNotices: ['yahooSurvey'],
-        validation: { logErrors: false }
-      });
-      
-      const quote = await yf.quote(symbol)
+      const quote = await YFinanceDataFetcher.yahooFinance.quote(symbol)
       await YFinanceDataFetcher.throttle()
-      const result = await yf.quoteSummary(symbol, {
+      const result = await YFinanceDataFetcher.yahooFinance.quoteSummary(symbol, {
         modules: ['financialData', 'defaultKeyStatistics', 'recommendationTrend']
       })
 
