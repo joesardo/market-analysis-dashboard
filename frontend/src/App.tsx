@@ -9,16 +9,55 @@ import RatesPanel from './components/RatesPanel'
 
 type View = 'watchlist' | 'sectors' | 'industries' | 'quote'
 
+function readRouteFromHash(): { view: View; symbol: string | null } {
+  const params = new URLSearchParams(window.location.hash.slice(1))
+  const requestedView = params.get('view')
+  const view: View = requestedView === 'watchlist' ||
+    requestedView === 'sectors' ||
+    requestedView === 'industries' ||
+    requestedView === 'quote'
+    ? requestedView
+    : 'sectors'
+
+  return { view, symbol: params.get('symbol') }
+}
+
 function App() {
-  const [view, setView] = useState<View>('sectors')
-  const [quoteInput, setQuoteInput] = useState('')
-  const [selectedQuote, setSelectedQuote] = useState<string | null>(null)
+  const [initialRoute] = useState(readRouteFromHash)
+  const [view, setView] = useState<View>(initialRoute.view)
+  const [quoteInput, setQuoteInput] = useState(initialRoute.symbol ?? '')
+  const [selectedQuote, setSelectedQuote] = useState<string | null>(initialRoute.symbol)
   const [rates, setRates] = useState<RatesSnapshot | null>(null)
   const [ratesLoading, setRatesLoading] = useState(false)
   const [ratesError, setRatesError] = useState('')
   // Store component instances to preserve state when switching tabs
   const sectorBrowserRef = useRef<any>(null)
   const industryBrowserRef = useRef<any>(null)
+
+  useEffect(() => {
+    const syncRouteFromHash = () => {
+      const route = readRouteFromHash()
+      setView(route.view)
+      setSelectedQuote(route.symbol)
+      if (route.symbol) setQuoteInput(route.symbol)
+    }
+
+    window.addEventListener('hashchange', syncRouteFromHash)
+    return () => window.removeEventListener('hashchange', syncRouteFromHash)
+  }, [])
+
+  const navigateTo = (nextView: View, symbol = selectedQuote) => {
+    const nextSymbol = symbol?.trim() || null
+    const params = new URLSearchParams({ view: nextView })
+    if (nextSymbol) params.set('symbol', nextSymbol)
+
+    setView(nextView)
+    setSelectedQuote(nextSymbol)
+    if (nextSymbol) setQuoteInput(nextSymbol)
+
+    const nextHash = `#${params.toString()}`
+    if (window.location.hash !== nextHash) window.location.hash = nextHash
+  }
 
   const loadRates = useCallback(async () => {
     try {
@@ -42,8 +81,7 @@ function App() {
     const query = quoteInput.trim()
     if (!query) return
 
-    setSelectedQuote(query)
-    setView('quote')
+    navigateTo('quote', query)
   }
 
   return (
@@ -65,25 +103,25 @@ function App() {
         <nav className="nav">
           <button 
             className={`nav-btn ${view === 'watchlist' ? 'active' : ''}`}
-            onClick={() => setView('watchlist')}
+            onClick={() => navigateTo('watchlist')}
           >
             Watchlist
           </button>
           <button 
             className={`nav-btn ${view === 'sectors' ? 'active' : ''}`}
-            onClick={() => setView('sectors')}
+            onClick={() => navigateTo('sectors')}
           >
             Sectors
           </button>
           <button 
             className={`nav-btn ${view === 'industries' ? 'active' : ''}`}
-            onClick={() => setView('industries')}
+            onClick={() => navigateTo('industries')}
           >
             Industries
           </button>
           <button 
             className={`nav-btn ${view === 'quote' ? 'active' : ''}`}
-            onClick={() => setView('quote')}
+            onClick={() => navigateTo('quote')}
           >
             Quote Search
           </button>

@@ -1,5 +1,6 @@
-const API_URL = 'http://localhost:3000/api'
+const API_URL = import.meta.env.VITE_API_URL || '/api'
 const WATCHLIST_STORAGE_KEY = 'stock-evaluation-js:watchlist'
+const STREAM_INITIAL_TIMEOUT_MS = 60_000
 
 interface StoredWatchlist {
   tickers: string[]
@@ -226,7 +227,7 @@ export const api = {
           eventSource.close()
           onError('Connection timeout - no data received')
         }
-      }, 5000)
+      }, STREAM_INITIAL_TIMEOUT_MS)
 
       eventSource.onmessage = (event) => {
         hasReceivedData = true
@@ -307,7 +308,7 @@ export const api = {
           eventSource.close()
           onError('Connection timeout - no data received')
         }
-      }, 5000)
+      }, STREAM_INITIAL_TIMEOUT_MS)
 
       eventSource.onmessage = (event) => {
         hasReceivedData = true

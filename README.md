@@ -62,6 +62,19 @@ The web interface provides:
 - 📋 Watchlist - Manage your personal stock watchlist with real-time scores
 - 📊 Score Details - View Piotroski F-Score and Value Score breakdowns with metric analysis
 
+## Deployment
+
+The backend API runs on Render and the frontend is published to the personal GitHub Pages root site:
+
+- Frontend: `https://joesardo.github.io/`
+- Backend API: `https://stock-evaluation-api.onrender.com`
+
+Create a public GitHub repository named `joesardo.github.io`. In that repository, set **Settings → Pages → Build and deployment → Source** to **Deploy from a branch**, then select the `gh-pages` branch and `/ (root)` folder.
+
+The workflow in `.github/workflows/deploy-frontend.yml` builds the frontend and publishes it to that Pages repository whenever changes are pushed to `main`. Add a fine-grained personal access token as the `PAGES_DEPLOY_TOKEN` Actions secret in this (`stock-evaluation-js`) repository. Limit the token to `joesardo/joesardo.github.io` and grant it **Contents: read and write** permission. The workflow supplies the public Render API URL at build time; no API secret is needed.
+
+The selected tab and quote search are reflected in the URL fragment (for example, `#view=quote&symbol=AAPL`) and restored when the link is opened. The watchlist remains private to the browser and is not synced across devices.
+
 ### CLI (Command Line)
 
 ```bash

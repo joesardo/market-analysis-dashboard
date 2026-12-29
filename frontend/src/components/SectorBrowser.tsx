@@ -16,7 +16,6 @@ const SectorBrowser = forwardRef(function SectorBrowser() {
   const [error, setError] = useState('')
   const [results, setResults] = useState<any[]>([])
   const [showResults, setShowResults] = useState(false)
-  const [currentStock, setCurrentStock] = useState<string>('')
 
   // Load sectors from backend
   useEffect(() => {
@@ -32,7 +31,7 @@ const SectorBrowser = forwardRef(function SectorBrowser() {
         }))
         setSectors(sectorList)
       } catch (err) {
-        setError('Failed to load sectors. Make sure backend is running on port 3000.')
+        setError('Failed to load sectors. Check that the stock API is available.')
       } finally {
         setLoading(false)
       }
@@ -49,7 +48,6 @@ const SectorBrowser = forwardRef(function SectorBrowser() {
       setShowResults(true)
       setError('')
       setResults([])
-      setCurrentStock('')
 
       console.log('[SectorBrowser] Calling api.evaluateSectorStream')
       await api.evaluateSectorStream(
@@ -66,12 +64,10 @@ const SectorBrowser = forwardRef(function SectorBrowser() {
               return b.valueScore - a.valueScore
             })
           })
-          setCurrentStock(result.symbol)
         },
-        (finalResults) => {
+        () => {
           console.log('[SectorBrowser] onComplete')
           // All done
-          setCurrentStock('')
           setLoading(false)
         },
         (error) => {

@@ -283,7 +283,6 @@ const IndustryBrowser = forwardRef(function IndustryBrowser({ market }: Industry
   const [error, setError] = useState('')
   const [results, setResults] = useState<any[]>([])
   const [showResults, setShowResults] = useState(false)
-  const [currentStock, setCurrentStock] = useState<string>('')
   const resultsRef = useRef<HTMLDivElement | null>(null)
 
   // Load industries from backend
@@ -300,7 +299,7 @@ const IndustryBrowser = forwardRef(function IndustryBrowser({ market }: Industry
         }))
         setIndustries(industryList)
       } catch (err) {
-        setError('Failed to load industries. Make sure backend is running on port 3000.')
+        setError('Failed to load industries. Check that the stock API is available.')
       } finally {
         setLoading(false)
       }
@@ -341,7 +340,6 @@ const IndustryBrowser = forwardRef(function IndustryBrowser({ market }: Industry
       setIsBrowseCollapsed(true)
       setError('')
       setResults([])
-      setCurrentStock('')
 
       await api.evaluateIndustryStream(
         industryName,
@@ -356,11 +354,9 @@ const IndustryBrowser = forwardRef(function IndustryBrowser({ market }: Industry
               return b.valueScore - a.valueScore
             })
           })
-          setCurrentStock(result.symbol)
         },
-        (finalResults) => {
+        () => {
           // All done
-          setCurrentStock('')
           setLoading(false)
         },
         (error) => {
