@@ -55,6 +55,11 @@ export interface Stock {
   value?: number
 }
 
+export interface StockEvaluationFailure {
+  symbol: string
+  message: string
+}
+
 export interface AnalystRecommendation {
   rating: string | null
   analystCount: number | null
@@ -209,7 +214,7 @@ export const api = {
   async evaluateSectorStream(
     sectorName: string,
     onResult: (result: Stock) => void,
-    onComplete: (allResults: Stock[], failedSymbols: string[]) => void,
+    onComplete: (allResults: Stock[], failedSymbols: string[], failedDetails: StockEvaluationFailure[]) => void,
     onError: (error: string) => void
   ): Promise<void> {
     try {
@@ -243,7 +248,7 @@ export const api = {
             allResults.push(data.result)
           } else if (data.type === 'complete') {
             console.log(`[Stream] Complete`)
-            onComplete(data.results || allResults, data.failedSymbols || [])
+            onComplete(data.results || allResults, data.failedSymbols || [], data.failedDetails || [])
             eventSource.close()
           } else if (data.type === 'error') {
             console.error(`[Stream] Error from server:`, data.error)
@@ -290,7 +295,7 @@ export const api = {
   async evaluateIndustryStream(
     industryName: string,
     onResult: (result: Stock) => void,
-    onComplete: (allResults: Stock[], failedSymbols: string[]) => void,
+    onComplete: (allResults: Stock[], failedSymbols: string[], failedDetails: StockEvaluationFailure[]) => void,
     onError: (error: string) => void
   ): Promise<void> {
     try {
@@ -324,7 +329,7 @@ export const api = {
             allResults.push(data.result)
           } else if (data.type === 'complete') {
             console.log(`[Stream] Complete`)
-            onComplete(data.results || allResults, data.failedSymbols || [])
+            onComplete(data.results || allResults, data.failedSymbols || [], data.failedDetails || [])
             eventSource.close()
           } else if (data.type === 'error') {
             console.error(`[Stream] Error from server:`, data.error)

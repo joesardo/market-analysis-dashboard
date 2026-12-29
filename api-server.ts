@@ -713,6 +713,7 @@ app.get('/api/evaluate/sector-stream', async (req: Request, res: Response) => {
 
     // Evaluate with progress callback
     const failedSymbols: string[] = []
+    const failedDetails: { symbol: string; message: string }[] = []
     const results = await evaluateStocksSequentially(
       targetSector.symbols,
       (current, total, result) => {
@@ -720,8 +721,9 @@ app.get('/api/evaluate/sector-stream', async (req: Request, res: Response) => {
           res.write('data: ' + JSON.stringify({ type: 'progress', result, current, total }) + '\n\n')
         }
       },
-      (symbol, _message, current, total) => {
+      (symbol, message, current, total) => {
         failedSymbols.push(symbol)
+        failedDetails.push({ symbol, message })
         res.write('data: ' + JSON.stringify({ type: 'skipped', symbol, current, total }) + '\n\n')
       }
     )
@@ -733,7 +735,7 @@ app.get('/api/evaluate/sector-stream', async (req: Request, res: Response) => {
       }
       return b.valueScore - a.valueScore
     })
-    res.write('data: ' + JSON.stringify({ type: 'complete', results: sorted, failedSymbols }) + '\n\n')
+    res.write('data: ' + JSON.stringify({ type: 'complete', results: sorted, failedSymbols, failedDetails }) + '\n\n')
     res.end()
   } catch (error) {
     console.error('Error in sector-stream:', error)
@@ -789,6 +791,7 @@ app.get('/api/evaluate/industry-stream', async (req: Request, res: Response) => 
 
     // Evaluate with progress callback
     const failedSymbols: string[] = []
+    const failedDetails: { symbol: string; message: string }[] = []
     const results = await evaluateStocksSequentially(
       targetIndustry.symbols,
       (current, total, result) => {
@@ -796,8 +799,9 @@ app.get('/api/evaluate/industry-stream', async (req: Request, res: Response) => 
           res.write('data: ' + JSON.stringify({ type: 'progress', result, current, total }) + '\n\n')
         }
       },
-      (symbol, _message, current, total) => {
+      (symbol, message, current, total) => {
         failedSymbols.push(symbol)
+        failedDetails.push({ symbol, message })
         res.write('data: ' + JSON.stringify({ type: 'skipped', symbol, current, total }) + '\n\n')
       }
     )
@@ -809,7 +813,7 @@ app.get('/api/evaluate/industry-stream', async (req: Request, res: Response) => 
       }
       return b.valueScore - a.valueScore
     })
-    res.write('data: ' + JSON.stringify({ type: 'complete', results: sorted, failedSymbols }) + '\n\n')
+    res.write('data: ' + JSON.stringify({ type: 'complete', results: sorted, failedSymbols, failedDetails }) + '\n\n')
     res.end()
   } catch (error) {
     console.error('Error in industry-stream:', error)
