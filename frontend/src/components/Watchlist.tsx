@@ -13,14 +13,14 @@ export default function Watchlist() {
   const [results, setResults] = useState<any[]>([])
   const [showResults, setShowResults] = useState(false)
 
-  // Load watchlist from backend on mount
+  // Load this browser's saved watchlist on mount
   useEffect(() => {
     const loadWatchlist = async () => {
       try {
         const data = await api.getWatchlist()
         setWatchlist(data.tickers)
-      } catch (e) {
-        console.error('Failed to load watchlist from backend')
+      } catch (err) {
+        setError(`Failed to load saved watchlist: ${err instanceof Error ? err.message : 'Unknown error'}`)
       }
     }
     loadWatchlist()
@@ -71,7 +71,7 @@ export default function Watchlist() {
       setResults(stocks)
       setShowResults(true)
     } catch (err) {
-      setError('Failed to evaluate watchlist. Make sure backend is running on port 3000.')
+      setError('Failed to evaluate watchlist. Check that the stock API is available.')
     } finally {
       setLoading(false)
     }
@@ -93,6 +93,9 @@ export default function Watchlist() {
   return (
     <div>
       <h2 className="card-title">Watchlist</h2>
+      <p style={{ color: 'var(--text-secondary)' }}>
+        Saved in this browser only; it is not shared or synced across devices.
+      </p>
 
       {error && <div className="error">{error}</div>}
       {success && <div className="success">{success}</div>}

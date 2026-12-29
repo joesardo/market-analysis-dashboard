@@ -1,4 +1,44 @@
 const API_URL = 'http://localhost:3000/api'
+const WATCHLIST_STORAGE_KEY = 'stock-evaluation-js:watchlist'
+
+interface StoredWatchlist {
+  tickers: string[]
+  lastUpdated: string
+}
+
+function isStoredWatchlist(value: unknown): value is StoredWatchlist {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'tickers' in value &&
+    Array.isArray(value.tickers) &&
+    value.tickers.every((ticker): ticker is string => typeof ticker === 'string') &&
+    'lastUpdated' in value &&
+    typeof value.lastUpdated === 'string'
+  )
+}
+
+function readStoredWatchlist(): StoredWatchlist {
+  const stored = window.localStorage.getItem(WATCHLIST_STORAGE_KEY)
+  if (!stored) {
+    return { tickers: [], lastUpdated: new Date().toISOString() }
+  }
+
+  const watchlist: unknown = JSON.parse(stored)
+  if (!isStoredWatchlist(watchlist)) {
+    throw new Error('Saved watchlist data is invalid')
+  }
+
+  return watchlist
+}
+
+function saveStoredWatchlist(tickers: string[]): string[] {
+  window.localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify({
+    tickers,
+    lastUpdated: new Date().toISOString()
+  }))
+  return tickers
+}
 
 export interface Stock {
   symbol: string
@@ -328,77 +368,34 @@ export const api = {
   },
 
   async getWatchlist(): Promise<{ tickers: string[]; lastUpdated: string }> {
-    try {
-      const response = await fetch(`${API_URL}/watchlist`)
-      if (!response.ok) throw new Error('Failed to fetch watchlist')
-      return response.json()
-    } catch (error) {
-      console.error('Error fetching watchlist:', error)
-      return { tickers: [], lastUpdated: new Date().toISOString() }
-    }
+    return readStoredWatchlist()
   },
 
   async addToWatchlist(ticker: string): Promise<string[]> {
-    try {
-      const response = await fetch(`${API_URL}/watchlist/add`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticker })
-      })
-      if (!response.ok) throw new Error('Failed to add to watchlist')
-      const data = await response.json()
-      return data.tickers
-    } catch (error) {
-      console.error('Error adding to watchlist:', error)
-      throw error
+    const symbol = ticker.toUpperCase().trim()
+    if (!symbol) throw new Error('Ticker required')
+    const watchlist = readStoredWatchlist()
+    if (watchlist.tickers.includes(symbol)) {
+      throw new Error(`${symbol} is already in watchlist`)
     }
+    return saveStoredWatchlist([...watchlist.tickers, symbol])
   },
 
   async removeFromWatchlist(ticker: string): Promise<string[]> {
-    try {
-      const response = await fetch(`${API_URL}/watchlist/remove`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticker })
-      })
-      if (!response.ok) throw new Error('Failed to remove from watchlist')
-      const data = await response.json()
-      return data.tickers
-    } catch (error) {
-      console.error('Error removing from watchlist:', error)
-      throw error
+    const symbol = ticker.toUpperCase().trim()
+    if (!symbol) throw new Error('Ticker required')
+    const tickers = readStoredWatchlist().tickers
+    if (!tickers.includes(symbol)) {
+      throw new Error(`${symbol} not found in watchlist`)
     }
+    return saveStoredWatchlist(tickers.filter((savedTicker) => savedTicker !== symbol))
   },
 
   async clearWatchlist(): Promise<string[]> {
-    try {
-      const response = await fetch(`${API_URL}/watchlist/clear`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
-      })
-      if (!response.ok) throw new Error('Failed to clear watchlist')
-      const data = await response.json()
-      return data.tickers
-    } catch (error) {
-      console.error('Error clearing watchlist:', error)
-      throw error
-    }
+    return saveStoredWatchlist([])
   },
 
   async setWatchlist(tickers: string[]): Promise<string[]> {
-    try {
-      const response = await fetch(`${API_URL}/watchlist/set`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tickers })
-      })
-      if (!response.ok) throw new Error('Failed to set watchlist')
-      const data = await response.json()
-      return data.tickers
-    } catch (error) {
-      console.error('Error setting watchlist:', error)
-      throw error
-    }
+    return saveStoredWatchlist(tickers.map((ticker) => ticker.toUpperCase().trim()))
   }
 }

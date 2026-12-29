@@ -11,7 +11,7 @@ A lightweight, free stock evaluation application with CLI and web UI. Analyze pu
 - **Piotroski F-Score Analysis**: Professional fundamental quality scoring (0-9)
 - **Value Score**: Multi-factor valuation with price positioning, P/E, P/B, and dividend yield
 - **Sector & Industry Screening**: Evaluate all stocks in a sector or industry with streaming results
-- **Watchlist Management**: Save and track your favorite stocks with persistent storage
+- **Watchlist Management**: Save a private-to-this-browser watchlist in browser storage (not synced across devices)
 - **CLI & Web Interface**: Use the command-line tool or open the web UI (Vite + React)
 
 ## Installation

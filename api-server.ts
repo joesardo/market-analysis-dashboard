@@ -8,7 +8,7 @@ import { PiotroskiEvaluator } from './src/piotroski-evaluator'
 import { ValueEvaluator } from './src/value-evaluator'
 
 const app = express()
-const PORT = 3000
+const PORT = Number(process.env.PORT) || 3000
 const WATCHLIST_PATH = path.join(__dirname, 'watchlist.json')
 
 app.use(cors())
