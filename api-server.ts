@@ -69,6 +69,122 @@ function getRatesRegime(threeMonth: number | null, tenYear: number | null, short
   }
 }
 
+interface MarketRatePoint {
+  symbol: string
+  label: string
+  value: number | null
+  changePct: number | null
+}
+
+interface MarketIndex extends MarketRatePoint {
+  history: number[]
+}
+
+interface MarketRatesSnapshot {
+  timestamp: string
+  rates: {
+    threeMonth: MarketRatePoint
+    tenYear: MarketRatePoint
+    gold: MarketRatePoint
+    crudeOil: MarketRatePoint
+  }
+  marketIndicators: {
+    volatility: MarketRatePoint
+  }
+  indexes: MarketIndex[]
+  warnings: string[]
+  regime: ReturnType<typeof getRatesRegime>
+}
+
+const MARKET_RATES_CACHE_MS = 5 * 60 * 1000
+let marketRatesCache: { data: MarketRatesSnapshot; fetchedAt: number } | null = null
+let marketRatesRequest: Promise<MarketRatesSnapshot> | null = null
+
+async function fetchMarketRates(yf: any): Promise<MarketRatesSnapshot> {
+  const instruments = [
+    { symbol: '^IRX', label: '3-month treasury' },
+    { symbol: '^TNX', label: '10-year treasury' },
+    { symbol: 'GC=F', label: 'gold' },
+    { symbol: 'CL=F', label: 'crude oil (WTI)' },
+    { symbol: '^VIX', label: 'Volatility index (VIX)' },
+    { symbol: '^GSPC', label: 'S&P 500' },
+    { symbol: '^DJI', label: 'Dow Jones' },
+    { symbol: '^IXIC', label: 'Nasdaq Composite' }
+  ]
+  const startDate = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
+  const data = new Map<string, MarketIndex>()
+  const warnings: string[] = []
+
+  for (const { symbol, label } of instruments) {
+    try {
+      const chart = await withTimeout<{
+        meta?: {
+          regularMarketPrice?: number
+          chartPreviousClose?: number
+          previousClose?: number
+        }
+        quotes?: { close?: number | null }[]
+      }>(yf.chart(symbol, { period1: startDate, interval: '1d' }), 10000)
+
+      const history = (chart?.quotes ?? [])
+        .map((point) => point.close)
+        .filter((close): close is number => typeof close === 'number' && Number.isFinite(close))
+      const rawValue = typeof chart?.meta?.regularMarketPrice === 'number'
+        ? chart.meta.regularMarketPrice
+        : history[history.length - 1] ?? null
+      const previousValue = chart?.meta?.chartPreviousClose ??
+        chart?.meta?.previousClose ??
+        (history.length > 1 ? history[history.length - 2] : null)
+      const changePct = rawValue !== null && previousValue !== null && previousValue !== 0
+        ? ((rawValue - previousValue) / previousValue) * 100
+        : null
+
+      data.set(symbol, {
+        symbol,
+        label,
+        value: normalizeYield(symbol, rawValue),
+        changePct,
+        history: ['^GSPC', '^DJI', '^IXIC'].includes(symbol) ? history.slice(-7) : []
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown chart error'
+      console.warn(`Failed to fetch ${label} market data: ${message}`)
+      warnings.push(`${label} data is unavailable.`)
+      data.set(symbol, { symbol, label, value: null, changePct: null, history: [] })
+    }
+  }
+
+  if ([...data.values()].every((item) => item.value === null)) {
+    throw new Error('Yahoo Finance returned no market data. Try refreshing later.')
+  }
+
+  const get = (symbol: string) => {
+    const { history: _history, ...point } = data.get(symbol)!
+    return point
+  }
+
+  const rates = {
+    threeMonth: get('^IRX'),
+    tenYear: get('^TNX'),
+    gold: get('GC=F'),
+    crudeOil: get('CL=F')
+  }
+
+  return {
+    timestamp: new Date().toISOString(),
+    rates,
+    marketIndicators: { volatility: get('^VIX') },
+    indexes: ['^GSPC', '^DJI', '^IXIC'].map((symbol) => data.get(symbol)!),
+    warnings,
+    regime: getRatesRegime(
+      rates.threeMonth.value,
+      rates.tenYear.value,
+      rates.threeMonth.changePct,
+      rates.tenYear.changePct
+    )
+  }
+}
+
 // GET /api/sectors
 app.get('/api/sectors', async (_req: Request, res: Response) => {
   try {
@@ -105,98 +221,39 @@ app.get('/api/industries', async (_req: Request, res: Response) => {
 
 // GET /api/market/rates
 app.get('/api/market/rates', async (_req: Request, res: Response) => {
+  if (marketRatesCache && Date.now() - marketRatesCache.fetchedAt < MARKET_RATES_CACHE_MS) {
+    res.json(marketRatesCache.data)
+    return
+  }
+
   try {
     const YahooFinance = require('yahoo-finance2').default
     const yf = new YahooFinance({
       suppressNotices: ['yahooSurvey'],
       validation: { logErrors: false }
     })
-
-    const symbols = ['^IRX', '^TNX', 'GC=F', 'CL=F']
-    const [irx, tnx, gold, crude] = await Promise.all(
-      symbols.map((s) => withTimeout(yf.quote(s), 10000))
-    )
-
-    const toRate = (symbol: string, label: string, quote: any) => {
-      const raw = typeof quote?.regularMarketPrice === 'number' ? quote.regularMarketPrice : null
-      return {
-        symbol,
-        label,
-        value: normalizeYield(symbol, raw),
-        changePct: typeof quote?.regularMarketChangePercent === 'number' ? quote.regularMarketChangePercent : null
-      }
-    }
-
-    const rates = {
-      threeMonth: toRate('^IRX', '3-month treasury', irx),
-      tenYear: toRate('^TNX', '10-year treasury', tnx),
-      gold: toRate('GC=F', 'gold', gold),
-      crudeOil: toRate('CL=F', 'crude oil (WTI)', crude)
-    }
-
-    const warnings: string[] = []
-    let volatilityQuote = null
-    try {
-      volatilityQuote = await withTimeout(yf.quote('^VIX'), 10000)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown quote error'
-      console.warn(`Failed to fetch VIX market indicator: ${message}`)
-      warnings.push('VIX data is unavailable; volatility is excluded from industry outlooks.')
-    }
-
-    const volatility = toRate('^VIX', 'Volatility index (VIX)', volatilityQuote)
-    if (volatility.value === null && warnings.length === 0) {
-      warnings.push('VIX data is unavailable; volatility is excluded from industry outlooks.')
-    }
-
-    const indexDefinitions = [
-      { symbol: '^GSPC', label: 'S&P 500' },
-      { symbol: '^DJI', label: 'Dow Jones' },
-      { symbol: '^IXIC', label: 'Nasdaq Composite' }
-    ]
-    const indexes = await Promise.all(indexDefinitions.map(async ({ symbol, label }) => {
-      const [quote, chart] = await Promise.all([
-        withTimeout(yf.quote(symbol), 10000).catch((error) => {
-          const message = error instanceof Error ? error.message : 'Unknown quote error'
-          console.warn(`Failed to fetch ${label} quote: ${message}`)
-          warnings.push(`${label} data is unavailable.`)
-          return null
-        }),
-        withTimeout<{ quotes?: { close?: number | null }[] }>(yf.chart(symbol, {
-          period1: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-          interval: '1d'
-        }), 10000).catch((error) => {
-          const message = error instanceof Error ? error.message : 'Unknown chart error'
-          console.warn(`Failed to fetch ${label} trend: ${message}`)
-          return null
-        })
-      ])
-      const history = (chart?.quotes ?? [])
-        .map((point) => point.close)
-        .filter((close: unknown): close is number => typeof close === 'number' && Number.isFinite(close))
-
-      return { ...toRate(symbol, label, quote), history }
-    }))
-
-    const regime = getRatesRegime(
-      rates.threeMonth.value,
-      rates.tenYear.value,
-      rates.threeMonth.changePct,
-      rates.tenYear.changePct
-    )
-
-    res.json({
-      timestamp: new Date().toISOString(),
-      rates,
-      marketIndicators: { volatility },
-      indexes,
-      warnings,
-      regime
-    })
+    const request = marketRatesRequest ?? fetchMarketRates(yf)
+    marketRatesRequest = request
+    const data = await request
+    marketRatesCache = { data, fetchedAt: Date.now() }
+    res.json(data)
   } catch (error) {
+    if (marketRatesCache) {
+      res.json({
+        ...marketRatesCache.data,
+        warnings: [
+          ...marketRatesCache.data.warnings,
+          'Showing cached market data because the latest refresh failed.'
+        ]
+      })
+      return
+    }
+
     res.status(500).json({
       error: error instanceof Error ? error.message : 'Failed to fetch rates'
     })
+  } finally {
+    marketRatesRequest = null
   }
 })
 
