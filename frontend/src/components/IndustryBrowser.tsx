@@ -355,8 +355,17 @@ const IndustryBrowser = forwardRef(function IndustryBrowser({ market }: Industry
             })
           })
         },
-        () => {
-          // All done
+        (allResults, failedSymbols) => {
+          if (failedSymbols.length > 0) {
+            const failedPreview = failedSymbols.slice(0, 5).join(', ')
+            const remaining = failedSymbols.length - 5
+            setError(
+              `${failedSymbols.length} stocks could not be evaluated: ${failedPreview}` +
+              (remaining > 0 ? ` and ${remaining} more.` : '.')
+            )
+          } else if (allResults.length === 0) {
+            setError('No stock results were returned.')
+          }
           setLoading(false)
         },
         (error) => {

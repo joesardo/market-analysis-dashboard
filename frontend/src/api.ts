@@ -209,7 +209,7 @@ export const api = {
   async evaluateSectorStream(
     sectorName: string,
     onResult: (result: Stock) => void,
-    onComplete: (allResults: Stock[]) => void,
+    onComplete: (allResults: Stock[], failedSymbols: string[]) => void,
     onError: (error: string) => void
   ): Promise<void> {
     try {
@@ -243,7 +243,7 @@ export const api = {
             allResults.push(data.result)
           } else if (data.type === 'complete') {
             console.log(`[Stream] Complete`)
-            onComplete(data.results || allResults)
+            onComplete(data.results || allResults, data.failedSymbols || [])
             eventSource.close()
           } else if (data.type === 'error') {
             console.error(`[Stream] Error from server:`, data.error)
@@ -290,7 +290,7 @@ export const api = {
   async evaluateIndustryStream(
     industryName: string,
     onResult: (result: Stock) => void,
-    onComplete: (allResults: Stock[]) => void,
+    onComplete: (allResults: Stock[], failedSymbols: string[]) => void,
     onError: (error: string) => void
   ): Promise<void> {
     try {
@@ -324,7 +324,7 @@ export const api = {
             allResults.push(data.result)
           } else if (data.type === 'complete') {
             console.log(`[Stream] Complete`)
-            onComplete(data.results || allResults)
+            onComplete(data.results || allResults, data.failedSymbols || [])
             eventSource.close()
           } else if (data.type === 'error') {
             console.error(`[Stream] Error from server:`, data.error)

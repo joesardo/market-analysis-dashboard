@@ -194,7 +194,7 @@ export class AlphaVantageDataFetcher {
  */
 export class YFinanceDataFetcher {
   private static lastRequestTime = 0;
-  private static readonly MIN_DELAY_MS = 300; // Increased to 300ms for conservative rate limiting with fully sequential processing
+  private static readonly MIN_DELAY_MS = 1000;
   
   private static async throttle() {
     const now = Date.now();
@@ -209,7 +209,7 @@ export class YFinanceDataFetcher {
   
   async fetchStockData(symbol: string): Promise<StockData> {
     try {
-      // Apply rate limiting
+      // Apply rate limiting before each Yahoo Finance request.
       await YFinanceDataFetcher.throttle();
       
       // Import yahoo-finance2 - v11+ requires instantiation
@@ -219,14 +219,18 @@ export class YFinanceDataFetcher {
         validation: { logErrors: false }
       });
       
-      // Fetch quote and summary data in PARALLEL instead of sequential
-      // This roughly halves the wait time per stock (max(t1, t2) vs t1 + t2)
-      const [quote, result] = await Promise.all([
-        yf.quote(symbol),
-        yf.quoteSummary(symbol, { 
-          modules: ['financialData', 'defaultKeyStatistics', 'recommendationTrend']
-        })
-      ]);
+      const quote = await yf.quote(symbol)
+      await YFinanceDataFetcher.throttle()
+      const result = await yf.quoteSummary(symbol, {
+        modules: ['financialData', 'defaultKeyStatistics', 'recommendationTrend']
+      })
+
+      if (!Number.isFinite(quote?.regularMarketPrice) || quote.regularMarketPrice <= 0) {
+        throw new Error(`Yahoo Finance returned no valid quote for ${symbol}`)
+      }
+      if (!result?.financialData) {
+        throw new Error(`Yahoo Finance returned no fundamental data for ${symbol}`)
+      }
       
       return this.parseStockData(symbol, quote, result);
     } catch (error) {

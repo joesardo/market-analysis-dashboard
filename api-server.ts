@@ -405,9 +405,11 @@ function getMarketCapCategory(marketCap: number | null): string {
 // Helper function to process stocks in batches with progress callback
 async function evaluateStocksSequentially(
   symbols: string[], 
-  onProgress?: (current: number, total: number, result?: any) => void
+  onProgress?: (current: number, total: number, result?: any) => void,
+  onFailure?: (symbol: string, message: string, current: number, total: number) => void
 ): Promise<any[]> {
   const results: any[] = []
+  let firstFailure: { symbol: string; message: string } | null = null
   const batchSize = 1 // Fully sequential (batch size 1) to avoid any parallel API calls to Yahoo Finance
 
   for (let i = 0; i < symbols.length; i += batchSize) {
@@ -433,36 +435,26 @@ async function evaluateStocksSequentially(
         
         // Report individual result immediately for lazy loading
         if (onProgress) {
-          onProgress(results.length + 1, symbols.length, result)
+          onProgress(i + batch.length, symbols.length, result)
         }
         
         return result
       } catch (err) {
-        // Silently skip errors for invalid/delisted symbols instead of logging full error
-        // These are typically invalid tickers in TradingView data that don't exist on Yahoo Finance
-        const result = {
-          symbol,
-          company_name: 'Unknown',
-          analyst_recommendation: null,
-          piotroskiScore: 0,
-          valueScore: 0,
-          market_cap: null,
-          market_cap_category: 'N/A',
-          price: 0
-        }
-        
-        // Still report even on error
-        if (onProgress) {
-          onProgress(results.length + 1, symbols.length, result)
-        }
-        
-        return result
+        const message = err instanceof Error ? err.message : String(err)
+        console.error(`Failed to evaluate ${symbol}: ${message}`)
+        firstFailure ??= { symbol, message }
+        onFailure?.(symbol, message, i + batch.length, symbols.length)
+        return null
       }
     })
 
     // Wait for entire batch to complete before moving to next
     const batchResults = await Promise.all(batchPromises)
-    results.push(...batchResults)
+    results.push(...batchResults.filter((result) => result !== null))
+  }
+
+  if (results.length === 0 && firstFailure) {
+    throw new Error(`Could not evaluate any stocks. First failure for ${firstFailure.symbol}: ${firstFailure.message}`)
   }
 
   return results
@@ -706,12 +698,17 @@ app.get('/api/evaluate/sector-stream', async (req: Request, res: Response) => {
     }
 
     // Evaluate with progress callback
+    const failedSymbols: string[] = []
     const results = await evaluateStocksSequentially(
       targetSector.symbols,
       (current, total, result) => {
         if (result) {
           res.write('data: ' + JSON.stringify({ type: 'progress', result, current, total }) + '\n\n')
         }
+      },
+      (symbol, _message, current, total) => {
+        failedSymbols.push(symbol)
+        res.write('data: ' + JSON.stringify({ type: 'skipped', symbol, current, total }) + '\n\n')
       }
     )
 
@@ -722,7 +719,7 @@ app.get('/api/evaluate/sector-stream', async (req: Request, res: Response) => {
       }
       return b.valueScore - a.valueScore
     })
-    res.write('data: ' + JSON.stringify({ type: 'complete', results: sorted }) + '\n\n')
+    res.write('data: ' + JSON.stringify({ type: 'complete', results: sorted, failedSymbols }) + '\n\n')
     res.end()
   } catch (error) {
     console.error('Error in sector-stream:', error)
@@ -730,7 +727,10 @@ app.get('/api/evaluate/sector-stream', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-cache')
     res.setHeader('Connection', 'keep-alive')
     res.setHeader('Access-Control-Allow-Origin', '*')
-    res.write('data: ' + JSON.stringify({ error: 'Failed to evaluate sector', type: 'error' }) + '\n\n')
+    res.write('data: ' + JSON.stringify({
+      error: error instanceof Error ? error.message : 'Failed to evaluate sector',
+      type: 'error'
+    }) + '\n\n')
     res.end()
   }
 })
@@ -772,12 +772,17 @@ app.get('/api/evaluate/industry-stream', async (req: Request, res: Response) => 
     }
 
     // Evaluate with progress callback
+    const failedSymbols: string[] = []
     const results = await evaluateStocksSequentially(
       targetIndustry.symbols,
       (current, total, result) => {
         if (result) {
           res.write('data: ' + JSON.stringify({ type: 'progress', result, current, total }) + '\n\n')
         }
+      },
+      (symbol, _message, current, total) => {
+        failedSymbols.push(symbol)
+        res.write('data: ' + JSON.stringify({ type: 'skipped', symbol, current, total }) + '\n\n')
       }
     )
 
@@ -788,7 +793,7 @@ app.get('/api/evaluate/industry-stream', async (req: Request, res: Response) => 
       }
       return b.valueScore - a.valueScore
     })
-    res.write('data: ' + JSON.stringify({ type: 'complete', results: sorted }) + '\n\n')
+    res.write('data: ' + JSON.stringify({ type: 'complete', results: sorted, failedSymbols }) + '\n\n')
     res.end()
   } catch (error) {
     console.error('Error in industry-stream:', error)
@@ -796,7 +801,10 @@ app.get('/api/evaluate/industry-stream', async (req: Request, res: Response) => 
     res.setHeader('Cache-Control', 'no-cache')
     res.setHeader('Connection', 'keep-alive')
     res.setHeader('Access-Control-Allow-Origin', '*')
-    res.write('data: ' + JSON.stringify({ error: 'Failed to evaluate industry', type: 'error' }) + '\n\n')
+    res.write('data: ' + JSON.stringify({
+      error: error instanceof Error ? error.message : 'Failed to evaluate industry',
+      type: 'error'
+    }) + '\n\n')
     res.end()
   }
 })
