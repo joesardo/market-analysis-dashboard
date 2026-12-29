@@ -409,7 +409,7 @@ async function evaluateStocksSequentially(
   onFailure?: (symbol: string, message: string, current: number, total: number) => void
 ): Promise<any[]> {
   const results: any[] = []
-  let firstFailure: { symbol: string; message: string } | null = null
+  const failures: { symbol: string; message: string }[] = []
   const batchSize = 1 // Fully sequential (batch size 1) to avoid any parallel API calls to Yahoo Finance
 
   for (let i = 0; i < symbols.length; i += batchSize) {
@@ -442,7 +442,7 @@ async function evaluateStocksSequentially(
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         console.error(`Failed to evaluate ${symbol}: ${message}`)
-        firstFailure ??= { symbol, message }
+        failures.push({ symbol, message })
         onFailure?.(symbol, message, i + batch.length, symbols.length)
         return null
       }
@@ -453,7 +453,8 @@ async function evaluateStocksSequentially(
     results.push(...batchResults.filter((result) => result !== null))
   }
 
-  if (results.length === 0 && firstFailure) {
+  if (results.length === 0 && failures.length > 0) {
+    const firstFailure = failures[0]
     throw new Error(`Could not evaluate any stocks. First failure for ${firstFailure.symbol}: ${firstFailure.message}`)
   }
 
