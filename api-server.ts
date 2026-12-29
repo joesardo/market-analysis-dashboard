@@ -724,10 +724,12 @@ app.get('/api/evaluate/sector-stream', async (req: Request, res: Response) => {
     res.end()
   } catch (error) {
     console.error('Error in sector-stream:', error)
-    res.setHeader('Content-Type', 'text/event-stream')
-    res.setHeader('Cache-Control', 'no-cache')
-    res.setHeader('Connection', 'keep-alive')
-    res.setHeader('Access-Control-Allow-Origin', '*')
+    if (!res.headersSent) {
+      res.setHeader('Content-Type', 'text/event-stream')
+      res.setHeader('Cache-Control', 'no-cache')
+      res.setHeader('Connection', 'keep-alive')
+      res.setHeader('Access-Control-Allow-Origin', '*')
+    }
     res.write('data: ' + JSON.stringify({
       error: error instanceof Error ? error.message : 'Failed to evaluate sector',
       type: 'error'
@@ -798,10 +800,12 @@ app.get('/api/evaluate/industry-stream', async (req: Request, res: Response) => 
     res.end()
   } catch (error) {
     console.error('Error in industry-stream:', error)
-    res.setHeader('Content-Type', 'text/event-stream')
-    res.setHeader('Cache-Control', 'no-cache')
-    res.setHeader('Connection', 'keep-alive')
-    res.setHeader('Access-Control-Allow-Origin', '*')
+    if (!res.headersSent) {
+      res.setHeader('Content-Type', 'text/event-stream')
+      res.setHeader('Cache-Control', 'no-cache')
+      res.setHeader('Connection', 'keep-alive')
+      res.setHeader('Access-Control-Allow-Origin', '*')
+    }
     res.write('data: ' + JSON.stringify({
       error: error instanceof Error ? error.message : 'Failed to evaluate industry',
       type: 'error'
