@@ -120,21 +120,34 @@ async function fetchMarketRates(yf: any): Promise<MarketRatesSnapshot> {
       const chart = await withTimeout<{
         meta?: {
           regularMarketPrice?: number
-          chartPreviousClose?: number
-          previousClose?: number
+          regularMarketTime?: Date
         }
-        quotes?: { close?: number | null }[]
+        quotes?: { date?: Date; close?: number | null }[]
       }>(yf.chart(symbol, { period1: startDate, interval: '1d' }), 10000)
 
-      const history = (chart?.quotes ?? [])
-        .map((point) => point.close)
-        .filter((close): close is number => typeof close === 'number' && Number.isFinite(close))
+      const quotes = (chart?.quotes ?? []).filter(
+        (point): point is { date?: Date; close: number } =>
+          typeof point.close === 'number' && Number.isFinite(point.close)
+      )
+      const history = quotes.map((point) => point.close)
       const rawValue = typeof chart?.meta?.regularMarketPrice === 'number'
         ? chart.meta.regularMarketPrice
         : history[history.length - 1] ?? null
-      const previousValue = chart?.meta?.chartPreviousClose ??
-        chart?.meta?.previousClose ??
-        (history.length > 1 ? history[history.length - 2] : null)
+      const marketDate = chart?.meta?.regularMarketTime?.toISOString().slice(0, 10) ?? null
+      let marketDayQuoteIndex = -1
+      if (marketDate) {
+        quotes.forEach((point, index) => {
+          if (point.date?.toISOString().slice(0, 10) === marketDate) {
+            marketDayQuoteIndex = index
+          }
+        })
+      }
+      const previousQuoteIndex = marketDayQuoteIndex >= 0
+        ? marketDayQuoteIndex - 1
+        : quotes.length - 1
+      const previousValue = previousQuoteIndex >= 0
+        ? quotes[previousQuoteIndex].close
+        : null
       const changePct = rawValue !== null && previousValue !== null && previousValue !== 0
         ? ((rawValue - previousValue) / previousValue) * 100
         : null

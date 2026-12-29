@@ -189,9 +189,39 @@ export class AlphaVantageDataFetcher {
   }
 }
 
+type QuarterlyMetric = 'totalRevenue' | 'netIncome' | 'dilutedEPS' | 'basicEPS' | 'dividendPerShare'
+type QuarterlyFundamentals = Partial<Record<QuarterlyMetric, number>>
+
+function sumLastFourQuarters<T extends QuarterlyFundamentals>(
+  quarters: T[],
+  metric: QuarterlyMetric,
+  endIndex = quarters.length
+): number | null {
+  const firstIndex = endIndex - 4
+  if (firstIndex < 0) return null
+
+  const values = quarters.slice(firstIndex, endIndex).map((quarter) => quarter[metric])
+  if (values.length !== 4 || !values.every((value): value is number => (
+    typeof value === 'number' && Number.isFinite(value)
+  ))) {
+    return null
+  }
+
+  return values.reduce((total, value) => total + value, 0)
+}
+
+function calculateGrowth(current: number | null, previous: number | null): number | null {
+  if (current === null || previous === null || previous === 0) return null
+  return ((current - previous) / Math.abs(previous)) * 100
+}
+
+function finiteNumber(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
 /**
  * YFinance data fetcher using yahoo-finance2
- * Primary data source - no API key required, unlimited requests
+ * Uses Yahoo chart and fundamentals time-series endpoints, which do not require a crumb.
  */
 export class YFinanceDataFetcher {
   private static lastRequestTime = 0;
@@ -215,205 +245,109 @@ export class YFinanceDataFetcher {
   
   async fetchStockData(symbol: string): Promise<StockData> {
     try {
-      // Apply rate limiting before each Yahoo Finance request.
       await YFinanceDataFetcher.throttle();
-      
-      const quote = await YFinanceDataFetcher.yahooFinance.quote(symbol)
-      await YFinanceDataFetcher.throttle()
-      const result = await YFinanceDataFetcher.yahooFinance.quoteSummary(symbol, {
-        modules: ['financialData', 'defaultKeyStatistics', 'recommendationTrend']
+      const yearStart = new Date(new Date().getFullYear(), 0, 1)
+      const chart = await YFinanceDataFetcher.yahooFinance.chart(symbol, {
+        period1: yearStart,
+        interval: '1d'
       })
 
-      if (!Number.isFinite(quote?.regularMarketPrice) || quote.regularMarketPrice <= 0) {
-        throw new Error(`Yahoo Finance returned no valid quote for ${symbol}`)
+      await YFinanceDataFetcher.throttle()
+      const fundamentals = await YFinanceDataFetcher.yahooFinance.fundamentalsTimeSeries(symbol, {
+        period1: new Date(Date.now() - 5 * 365 * 24 * 60 * 60 * 1000),
+        type: 'quarterly',
+        module: 'all'
+      })
+
+      type FundamentalsRecord = (typeof fundamentals)[number]
+      type AllFundamentalsRecord = Extract<FundamentalsRecord, { TYPE: 'ALL' }>
+      const quarters = fundamentals
+        .filter((record): record is AllFundamentalsRecord => record.TYPE === 'ALL')
+        .sort((a, b) => a.date.getTime() - b.date.getTime())
+      if (quarters.length === 0) {
+        throw new Error(`Yahoo Finance returned no financial time-series data for ${symbol}`)
       }
-      if (!result?.financialData) {
-        throw new Error(`Yahoo Finance returned no fundamental data for ${symbol}`)
+
+      const price = finiteNumber(chart.meta.regularMarketPrice)
+      if (price === null || price <= 0) {
+        throw new Error(`Yahoo Finance returned no valid chart price for ${symbol}`)
       }
-      
-      return this.parseStockData(symbol, quote, result);
+
+      const latest = quarters[quarters.length - 1]
+      const previousYear = quarters.length >= 5 ? quarters[quarters.length - 5] : null
+      const latestEquity = finiteNumber(
+        latest.stockholdersEquity ?? latest.totalEquityGrossMinorityInterest ?? latest.commonStockEquity
+      )
+      const previousEquity = previousYear
+        ? finiteNumber(previousYear.stockholdersEquity ?? previousYear.totalEquityGrossMinorityInterest ?? previousYear.commonStockEquity)
+        : null
+      const averageEquity = latestEquity !== null && previousEquity !== null
+        ? (latestEquity + previousEquity) / 2
+        : latestEquity
+      const shares = finiteNumber(
+        latest.ordinarySharesNumber ?? latest.shareIssued ?? latest.dilutedAverageShares
+      )
+      const ttmRevenue = sumLastFourQuarters(quarters, 'totalRevenue')
+      const priorTtmRevenue = sumLastFourQuarters(quarters, 'totalRevenue', quarters.length - 4)
+      const ttmNetIncome = sumLastFourQuarters(quarters, 'netIncome')
+      const priorTtmNetIncome = sumLastFourQuarters(quarters, 'netIncome', quarters.length - 4)
+      const eps = sumLastFourQuarters(quarters, 'dilutedEPS')
+        ?? sumLastFourQuarters(quarters, 'basicEPS')
+      const annualDividends = sumLastFourQuarters(quarters, 'dividendPerShare')
+      const bookValue = latestEquity !== null && shares !== null && shares > 0
+        ? latestEquity / shares
+        : null
+      const fiftyTwoWeekHigh = finiteNumber(chart.meta.fiftyTwoWeekHigh)
+      const fiftyTwoWeekLow = finiteNumber(chart.meta.fiftyTwoWeekLow)
+      const pricePosition = fiftyTwoWeekLow !== null &&
+        fiftyTwoWeekHigh !== null &&
+        fiftyTwoWeekHigh !== fiftyTwoWeekLow
+        ? ((price - fiftyTwoWeekLow) / (fiftyTwoWeekHigh - fiftyTwoWeekLow)) * 100
+        : null
+      const ytdBaseline = finiteNumber(chart.meta.chartPreviousClose)
+      const ytdChange = ytdBaseline !== null && ytdBaseline > 0
+        ? ((price - ytdBaseline) / ytdBaseline) * 100
+        : null
+      const currentAssets = finiteNumber(latest.currentAssets)
+      const currentLiabilities = finiteNumber(latest.currentLiabilities)
+      const totalDebt = finiteNumber(latest.totalDebt)
+
+      return {
+        symbol: symbol.toUpperCase(),
+        company_name: chart.meta.longName || chart.meta.shortName || symbol.toUpperCase(),
+        analyst_recommendation: null,
+        price,
+        pe_ratio: eps !== null && eps !== 0 ? price / eps : null,
+        pb_ratio: bookValue !== null && bookValue > 0 ? price / bookValue : null,
+        dividend_yield: annualDividends !== null && annualDividends > 0
+          ? Math.min((annualDividends / price) * 100, 20)
+          : 0,
+        debt_to_equity: totalDebt !== null && latestEquity !== null && latestEquity !== 0
+          ? (totalDebt / latestEquity) * 100
+          : null,
+        current_ratio: currentAssets !== null && currentLiabilities !== null && currentLiabilities !== 0
+          ? currentAssets / currentLiabilities
+          : null,
+        roe: ttmNetIncome !== null && averageEquity !== null && averageEquity !== 0
+          ? (ttmNetIncome / averageEquity) * 100
+          : 0,
+        earnings_per_share: eps,
+        book_value_per_share: bookValue,
+        market_cap: shares !== null ? price * shares : null,
+        fifty_two_week_high: fiftyTwoWeekHigh,
+        fifty_two_week_low: fiftyTwoWeekLow,
+        profit_margin: ttmNetIncome !== null && ttmRevenue !== null && ttmRevenue !== 0
+          ? (ttmNetIncome / ttmRevenue) * 100
+          : null,
+        earnings_growth: calculateGrowth(ttmNetIncome, priorTtmNetIncome),
+        revenue_growth: calculateGrowth(ttmRevenue, priorTtmRevenue),
+        price_position: pricePosition,
+        ytd_change: ytdChange
+      }
     } catch (error) {
       throw new Error(
         `Failed to fetch data from yfinance for ${symbol}: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   }
-
-  private parseStockData(symbol: string, quote: any, summary: any): StockData {
-    const safeParse = (value: any): number | null => {
-      if (value === undefined || value === null || value === 'None' || value === '') return null;
-      const parsed = parseFloat(value);
-      return isNaN(parsed) ? null : parsed;
-    };
-
-    // Current price
-    const currentPrice = safeParse(quote.regularMarketPrice);
-
-    // P/E ratio
-    const peRatio = safeParse(quote.trailingPE) || safeParse(summary?.financialData?.trailingPE);
-
-    // P/B ratio  
-    const pbRatio = safeParse(summary?.defaultKeyStatistics?.priceToBook);
-
-    // Dividend yield - try quote first, then summaryDetail
-    let dividendYield = safeParse(quote.dividendYield);
-    if (dividendYield === null) {
-      dividendYield = safeParse(summary?.summaryDetail?.dividendYield);
-    }
-    // Sanity check: cap dividend yield at 20% (anything higher is likely a data error)
-    const dividendYieldPercent = dividendYield ? Math.min(dividendYield * 100, 20) : 0;
-
-    // ROE (comes as decimal)
-    const roe = safeParse(summary?.financialData?.returnOnEquity);
-    const roePercent = roe ? roe * 100 : 0;
-
-    // Debt to Equity
-    const debtToEquity = safeParse(summary?.financialData?.debtToEquity);
-
-    // Current ratio
-    const currentRatio = safeParse(summary?.financialData?.currentRatio);
-
-    // EPS
-    const eps = safeParse(quote.epsTrailingTwelveMonths);
-
-    // Book value per share
-    const bookValue = safeParse(summary?.defaultKeyStatistics?.bookValue);
-
-    // Market cap
-    const marketCap = safeParse(quote.marketCap);
-
-    // 52-week range
-    const fiftyTwoWeekHigh = safeParse(quote.fiftyTwoWeekHigh);
-    const fiftyTwoWeekLow = safeParse(quote.fiftyTwoWeekLow);
-
-    // Profit margin (comes as decimal)
-    const profitMargin = safeParse(summary?.financialData?.profitMargins);
-    const profitMarginPercent = profitMargin ? profitMargin * 100 : null;
-
-    // Earnings growth YoY (comes as decimal)
-    const earningsGrowth = safeParse(summary?.financialData?.earningsGrowth);
-    const earningsGrowthPercent = earningsGrowth ? earningsGrowth * 100 : null;
-
-    // Revenue growth YoY (comes as decimal)
-    const revenueGrowth = safeParse(summary?.financialData?.revenueGrowth);
-    const revenueGrowthPercent = revenueGrowth ? revenueGrowth * 100 : null;
-
-    const trend = summary?.recommendationTrend?.trend?.find((item: any) => item.period === '0m')
-      ?? summary?.recommendationTrend?.trend?.[0]
-    const recommendationCounts = {
-      strongBuy: safeParse(trend?.strongBuy),
-      buy: safeParse(trend?.buy),
-      hold: safeParse(trend?.hold),
-      sell: safeParse(trend?.sell),
-      strongSell: safeParse(trend?.strongSell)
-    }
-    const trendAnalystCount = Object.values(recommendationCounts)
-      .reduce<number>((total, count) => total + (count ?? 0), 0)
-    const analystCount = trendAnalystCount > 0
-      ? trendAnalystCount
-      : safeParse(summary?.financialData?.numberOfAnalystOpinions)
-    const recommendationMean = safeParse(summary?.financialData?.recommendationMean)
-    const recommendationKey = String(summary?.financialData?.recommendationKey ?? '').toLowerCase().replace(/[\s-]+/g, '_')
-    const ratingByKey: Record<string, string> = {
-      strong_buy: 'Strong Buy',
-      buy: 'Buy',
-      hold: 'Hold',
-      underperform: 'Underperform',
-      sell: 'Sell',
-      strong_sell: 'Strong Sell'
-    }
-    const meanForRating = recommendationMean ?? (
-      trendAnalystCount > 0
-        ? (
-            (recommendationCounts.strongBuy ?? 0) +
-            (recommendationCounts.buy ?? 0) * 2 +
-            (recommendationCounts.hold ?? 0) * 3 +
-            (recommendationCounts.sell ?? 0) * 4 +
-            (recommendationCounts.strongSell ?? 0) * 5
-          ) / trendAnalystCount
-        : null
-    )
-    let analystRating = ratingByKey[recommendationKey] ?? null
-    if (!analystRating && meanForRating !== null) {
-      if (meanForRating <= 1.5) analystRating = 'Strong Buy'
-      else if (meanForRating <= 2.5) analystRating = 'Buy'
-      else if (meanForRating <= 3.5) analystRating = 'Hold'
-      else if (meanForRating <= 4.5) analystRating = 'Underperform'
-      else analystRating = 'Sell'
-    }
-    const analystRecommendation = analystRating || analystCount || recommendationMean !== null
-      ? {
-          rating: analystRating,
-          analystCount,
-          recommendationMean,
-          targetMeanPrice: safeParse(summary?.financialData?.targetMeanPrice),
-          ...recommendationCounts
-        }
-      : null
-
-    // Price position in 52-week range
-    let pricePosition: number | null = null;
-    if (fiftyTwoWeekLow && fiftyTwoWeekHigh && fiftyTwoWeekLow !== fiftyTwoWeekHigh && currentPrice) {
-      pricePosition = ((currentPrice - fiftyTwoWeekLow) / (fiftyTwoWeekHigh - fiftyTwoWeekLow)) * 100;
-    }
-
-    // Year-to-date change (January 1 to today)
-    // Calculate from 52-week high/low and current price as proxy
-    let ytdChange: number | null = null;
-    if (currentPrice && fiftyTwoWeekHigh && fiftyTwoWeekLow && fiftyTwoWeekHigh !== fiftyTwoWeekLow) {
-      // Estimate YTD change by extrapolating from 52-week performance
-      // This is an approximation: 52-week change / days in 52 weeks * days in YTD
-      const fiftyTwoWeekChange = ((currentPrice - fiftyTwoWeekLow) / fiftyTwoWeekLow) * 100 - 
-                                 ((fiftyTwoWeekHigh - currentPrice) / currentPrice) * 100;
-      
-      // Better approach: use the 52-week change if available from quote
-      if (quote.fiftyTwoWeekChangePercent !== undefined && quote.fiftyTwoWeekChangePercent !== null) {
-        ytdChange = safeParse(quote.fiftyTwoWeekChangePercent);
-      } else {
-        // Fallback: estimate YTD from current position in 52-week range
-        // If at 52-week low, assume -52% YTD; if at high, assume +52% YTD
-        const dayOfYear = getDayOfYear();
-        const daysInYear = 365;
-        const percentOfYear = dayOfYear / daysInYear;
-        
-        // Rough estimate: scale 52-week change by year progress
-        const estimatedFiftyTwoWeekChange = ((currentPrice - fiftyTwoWeekLow) / fiftyTwoWeekLow) * 100;
-        ytdChange = estimatedFiftyTwoWeekChange * (percentOfYear / 0.5); // Assume peak was at mid-year
-      }
-    }
-
-    return {
-      symbol: symbol.toUpperCase(),
-      company_name: quote.longName || quote.shortName || 'Unknown',
-      analyst_recommendation: analystRecommendation,
-      price: currentPrice || 0,
-      pe_ratio: peRatio,
-      pb_ratio: pbRatio,
-      dividend_yield: dividendYieldPercent,
-      debt_to_equity: debtToEquity,
-      current_ratio: currentRatio,
-      roe: roePercent,
-      earnings_per_share: eps,
-      book_value_per_share: bookValue,
-      market_cap: marketCap,
-      fifty_two_week_high: fiftyTwoWeekHigh,
-      fifty_two_week_low: fiftyTwoWeekLow,
-      profit_margin: profitMarginPercent,
-      earnings_growth: earningsGrowthPercent,
-      revenue_growth: revenueGrowthPercent,
-      price_position: pricePosition,
-      ytd_change: ytdChange
-    };
-  }
-}
-
-/**
- * Helper to calculate day of year (1-365)
- */
-function getDayOfYear(): number {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), 0, 0);
-  const diff = now.getTime() - start.getTime();
-  const oneDay = 1000 * 60 * 60 * 24;
-  return Math.floor(diff / oneDay);
 }
