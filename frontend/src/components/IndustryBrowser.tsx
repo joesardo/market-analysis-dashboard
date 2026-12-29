@@ -358,18 +358,14 @@ const IndustryBrowser = forwardRef(function IndustryBrowser({ market }: Industry
         (allResults, failedSymbols, failedDetails) => {
           if (failedSymbols.length > 0) {
             const detailsBySymbol = new Map(failedDetails.map(({ symbol, message }) => [symbol, message]))
-            const failedPreview = failedSymbols.slice(0, 5).map((symbol) => {
+            const failedPreview = failedSymbols.map((symbol) => {
               const message = detailsBySymbol.get(symbol)
               const shortMessage = message && message.length > 140
                 ? `${message.slice(0, 137)}...`
                 : message
               return shortMessage ? `${symbol}: ${shortMessage}` : symbol
             }).join('; ')
-            const remaining = failedSymbols.length - 5
-            setError(
-              `${failedSymbols.length} stocks could not be evaluated: ${failedPreview}` +
-              (remaining > 0 ? ` and ${remaining} more.` : '.')
-            )
+            setError(`${failedSymbols.length} stocks could not be evaluated: ${failedPreview}.`)
           } else if (allResults.length === 0) {
             setError('No stock results were returned.')
           }
