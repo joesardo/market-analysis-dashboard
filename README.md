@@ -62,18 +62,30 @@ The web interface provides:
 - 📋 Watchlist - Manage your personal stock watchlist with real-time scores
 - 📊 Score Details - View Piotroski F-Score and Value Score breakdowns with metric analysis
 
-## Deployment
+## Live Web App
 
-The backend API runs on Render and the frontend is published to the personal GitHub Pages root site:
+The hosted app is available at [https://joesardo.github.io/](https://joesardo.github.io/). The hosted frontend connects to its backend automatically; no local server or API key is needed to use the live site.
 
-- Frontend: `https://joesardo.github.io/`
-- Backend API: `https://stock-evaluation-api.onrender.com`
+### Run Locally
 
-Create a public GitHub repository named `joesardo.github.io`. In that repository, set **Settings → Pages → Build and deployment → Source** to **Deploy from a branch**, then select the `gh-pages` branch and `/ (root)` folder.
+Clone the repository, install dependencies, and start both the API and frontend:
 
-The workflow in `.github/workflows/deploy-frontend.yml` builds the frontend and publishes it to that Pages repository whenever changes are pushed to `main`. Add a fine-grained personal access token as the `PAGES_DEPLOY_TOKEN` Actions secret in this (`stock-evaluation-js`) repository. Limit the token to `joesardo/joesardo.github.io` and grant it **Contents: read and write** permission. The workflow supplies the public Render API URL at build time; no API secret is needed.
+```bash
+npm install
+bash start-dev.sh
+```
 
-The selected tab and quote search are reflected in the URL fragment (for example, `#view=quote&symbol=AAPL`) and restored when the link is opened. The watchlist remains private to the browser and is not synced across devices.
+The script starts the API at `http://localhost:3000` and the frontend at `http://localhost:5174` (or the next available port). In local development, Vite forwards frontend `/api` requests to the local API, so the app continues to work without connecting to the hosted backend.
+
+To run them separately, start the API with `npm run server`. In another terminal, install the frontend dependencies and start Vite:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The selected tab and quote search are reflected in the URL fragment (for example, `#view=quote&symbol=AAPL`) and restored when the link is opened. The watchlist is stored in each browser's local storage; it is not shared or synced across browsers or devices.
 
 ### CLI (Command Line)
 
