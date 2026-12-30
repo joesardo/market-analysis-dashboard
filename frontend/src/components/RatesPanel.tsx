@@ -51,7 +51,7 @@ function Sparkline({ index }: { index: MarketIndex }) {
     const y = 28 - ((value - min) / range) * 24
     return `${x},${y}`
   }).join(' ')
-  const color = values[values.length - 1] >= values[0] ? '#10b981' : '#ef4444'
+  const color = index.changePct !== null && index.changePct < 0 ? '#ef4444' : '#10b981'
 
   return (
     <svg

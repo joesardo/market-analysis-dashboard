@@ -102,11 +102,11 @@ let marketRatesRequest: Promise<MarketRatesSnapshot> | null = null
 
 async function fetchMarketRates(yf: any): Promise<MarketRatesSnapshot> {
   const instruments = [
-    { symbol: '^IRX', label: '3-month treasury' },
-    { symbol: '^TNX', label: '10-year treasury' },
-    { symbol: 'GC=F', label: 'gold' },
-    { symbol: 'CL=F', label: 'crude oil (WTI)' },
-    { symbol: '^VIX', label: 'Volatility index (VIX)' },
+    { symbol: '^IRX', label: '3-Month Treasury' },
+    { symbol: '^TNX', label: '10-Year Treasury' },
+    { symbol: 'GC=F', label: 'Gold' },
+    { symbol: 'CL=F', label: 'Crude Oil (WTI)' },
+    { symbol: '^VIX', label: 'Volatility Index (VIX)' },
     { symbol: '^GSPC', label: 'S&P 500' },
     { symbol: '^DJI', label: 'Dow Jones' },
     { symbol: '^IXIC', label: 'Nasdaq Composite' }
