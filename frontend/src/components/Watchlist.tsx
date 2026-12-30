@@ -1,19 +1,20 @@
-import { useState, useEffect } from 'react'
-import { api } from '../api'
+import { FormEvent, useEffect, useState } from 'react'
+import { api, Stock } from '../api'
 import AnalystRating from './AnalystRating'
 import MarketCapIndicator from './MarketCapIndicator'
 import { ScoreIndicator } from './ScoreBar'
+import './Watchlist.css'
 
 export default function Watchlist() {
   const [ticker, setTicker] = useState('')
   const [watchlist, setWatchlist] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const [results, setResults] = useState<any[]>([])
+  const [results, setResults] = useState<Stock[]>([])
   const [showResults, setShowResults] = useState(false)
 
-  // Load this browser's saved watchlist on mount
   useEffect(() => {
     const loadWatchlist = async () => {
       try {
@@ -34,6 +35,7 @@ export default function Watchlist() {
     }
 
     try {
+      setAdding(true)
       setError('')
       const updatedTickers = await api.addToWatchlist(symbol)
       setWatchlist(updatedTickers)
@@ -42,17 +44,20 @@ export default function Watchlist() {
       setTimeout(() => setSuccess(''), 3000)
     } catch (err) {
       setError(`Failed to add ${symbol}: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    } finally {
+      setAdding(false)
     }
   }
 
   const removeTicker = async (symbol: string) => {
     try {
+      setError('')
       const updatedTickers = await api.removeFromWatchlist(symbol)
       setWatchlist(updatedTickers)
       setSuccess(`Removed ${symbol} from watchlist`)
       setTimeout(() => setSuccess(''), 3000)
     } catch (err) {
-      setError(`Failed to remove ${symbol}`)
+      setError(`Failed to remove ${symbol}: ${err instanceof Error ? err.message : 'Unknown error'}`)
     }
   }
 
@@ -71,136 +76,192 @@ export default function Watchlist() {
       setResults(stocks)
       setShowResults(true)
     } catch (err) {
-      setError('Failed to evaluate watchlist. Check that the stock API is available.')
+      setError(`Failed to evaluate watchlist: ${err instanceof Error ? err.message : 'Unknown error'}`)
     } finally {
       setLoading(false)
     }
   }
 
   const clearWatchlist = async () => {
-    if (confirm('Clear all tickers from watchlist?')) {
-      try {
-        const updatedTickers = await api.clearWatchlist()
-        setWatchlist(updatedTickers)
-        setSuccess('Watchlist cleared')
-        setTimeout(() => setSuccess(''), 3000)
-      } catch (err) {
-        setError('Failed to clear watchlist')
-      }
+    if (!window.confirm('Clear all tickers from watchlist?')) return
+
+    try {
+      setError('')
+      const updatedTickers = await api.clearWatchlist()
+      setWatchlist(updatedTickers)
+      setSuccess('Watchlist cleared')
+      setTimeout(() => setSuccess(''), 3000)
+    } catch (err) {
+      setError(`Failed to clear watchlist: ${err instanceof Error ? err.message : 'Unknown error'}`)
     }
   }
 
   return (
-    <div>
-      <h2 className="card-title">Watchlist</h2>
-      <p style={{ color: 'var(--text-secondary)' }}>
-        Saved in this browser only; it is not shared or synced across devices.
-      </p>
-
-      {error && <div className="error">{error}</div>}
-      {success && <div className="success">{success}</div>}
-
-      <div className="card">
-        <div className="card-title">Add Ticker</div>
-        <div className="input-group">
-          <input
-            type="text"
-            placeholder="Enter stock ticker (e.g., AAPL)"
-            value={ticker}
-            onChange={(e) => setTicker(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && addTicker()}
-            style={{ textTransform: 'uppercase' }}
-          />
-          <button className="btn" onClick={addTicker}>Add</button>
+    <div className="watchlist-page">
+      <header className="watchlist-page-header">
+        <div>
+          <span className="watchlist-eyebrow">PERSONAL MARKET TRACKER</span>
+          <h2>Watchlist</h2>
+          <p>Keep an eye on companies and review their latest quality and value scores.</p>
         </div>
-      </div>
+        <div className="watchlist-summary">
+          <span className="watchlist-summary-icon" aria-hidden="true">☆</span>
+          <div>
+            <strong>{watchlist.length}</strong>
+            <span>{watchlist.length === 1 ? 'company tracked' : 'companies tracked'}</span>
+          </div>
+        </div>
+      </header>
 
-      <div className="card">
-        <div className="card-title">Your Tickers ({watchlist.length})</div>
+      {error && <div className="watchlist-message watchlist-message-error" role="alert">{error}</div>}
+      {success && <div className="watchlist-message watchlist-message-success" role="status">{success}</div>}
 
-        {watchlist.length === 0 ? (
-          <p style={{ color: 'var(--text-secondary)' }}>
-            No tickers yet. Add some above to get started!
-          </p>
-        ) : (
-          <>
-            <table>
-              <thead>
-                <tr>
-                  <th>Symbol</th>
-                  <th style={{ textAlign: 'right' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {watchlist.map((symbol) => (
-                  <tr key={symbol}>
-                    <td><strong>{symbol}</strong></td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        className="btn btn-danger"
-                        onClick={() => removeTicker(symbol)}
-                        style={{ fontSize: '0.75rem', padding: '0.25rem 0.75rem' }}
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div style={{ marginTop: '1rem', display: 'flex', gap: '0.5rem' }}>
-              <button
-                className="btn"
-                onClick={evaluateWatchlist}
-                disabled={loading}
-              >
-                {loading ? 'Evaluating...' : '📊 Evaluate'}
-              </button>
-              <button
-                className="btn btn-secondary"
-                onClick={clearWatchlist}
-              >
-                Clear All
+      <div className="watchlist-workspace">
+        <section className="watchlist-panel watchlist-add-panel">
+          <div className="watchlist-panel-heading">
+            <span className="watchlist-panel-icon" aria-hidden="true">＋</span>
+            <div>
+              <h3>Add a company</h3>
+              <p>Enter a ticker symbol to save it to this browser.</p>
+            </div>
+          </div>
+          <form
+            className="watchlist-add-form"
+            onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault()
+              void addTicker()
+            }}
+          >
+            <label htmlFor="watchlist-ticker">Ticker symbol</label>
+            <div className="watchlist-input-row">
+              <input
+                id="watchlist-ticker"
+                type="text"
+                placeholder="e.g. AAPL"
+                value={ticker}
+                onChange={(event) => setTicker(event.target.value)}
+                autoComplete="off"
+                maxLength={12}
+              />
+              <button className="watchlist-primary-button" type="submit" disabled={adding}>
+                {adding ? 'Adding…' : 'Add ticker'}
               </button>
             </div>
-          </>
-        )}
+          </form>
+          <p className="watchlist-local-note">
+            <span aria-hidden="true">▣</span>
+            Saved locally in this browser; it is not synced across devices.
+          </p>
+        </section>
+
+        <section className="watchlist-panel watchlist-symbols-panel">
+          <div className="watchlist-panel-title-row">
+            <div>
+              <h3>Your companies</h3>
+              <p>Manage symbols and run a fresh evaluation.</p>
+            </div>
+            <span className="watchlist-count-badge">{watchlist.length}</span>
+          </div>
+
+          {watchlist.length === 0 ? (
+            <div className="watchlist-empty-state">
+              <span className="watchlist-empty-icon" aria-hidden="true">☆</span>
+              <strong>Your watchlist is empty</strong>
+              <p>Add a ticker above to start tracking a company.</p>
+            </div>
+          ) : (
+            <>
+              <ul className="watchlist-symbol-list">
+                {watchlist.map((symbol) => (
+                  <li className="watchlist-symbol-row" key={symbol}>
+                    <span className="watchlist-symbol-mark" aria-hidden="true">
+                      {symbol.slice(0, 2)}
+                    </span>
+                    <div className="watchlist-symbol-copy">
+                      <strong>{symbol}</strong>
+                      <span>Saved ticker</span>
+                    </div>
+                    <button
+                      className="watchlist-remove-button"
+                      onClick={() => removeTicker(symbol)}
+                      type="button"
+                      aria-label={`Remove ${symbol} from watchlist`}
+                      title={`Remove ${symbol}`}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="watchlist-actions">
+                <button
+                  className="watchlist-primary-button"
+                  onClick={evaluateWatchlist}
+                  disabled={loading}
+                  type="button"
+                >
+                  {loading ? 'Evaluating…' : 'Evaluate companies'}
+                </button>
+                <button className="watchlist-secondary-button" onClick={clearWatchlist} type="button">
+                  Clear watchlist
+                </button>
+              </div>
+            </>
+          )}
+        </section>
       </div>
 
-      {showResults && results.length > 0 && (
-        <div className="card">
-          <div className="card-title">📊 Watchlist Results</div>
-          <table>
-            <thead>
-              <tr>
-                <th>Symbol</th>
-                <th>Market Cap</th>
-                <th>Piotroski F-Score</th>
-                <th>Value Score</th>
-                <th>Analyst Rating</th>
-              </tr>
-            </thead>
-            <tbody>
+      {showResults && (
+        <section className="watchlist-results-section">
+          <div className="watchlist-panel-title-row">
+            <div>
+              <span className="watchlist-eyebrow">FUNDAMENTAL SNAPSHOT</span>
+              <h3>Latest evaluations</h3>
+              <p>Quality, valuation, market capitalization, and analyst consensus.</p>
+            </div>
+            <span className="watchlist-count-badge">{results.length}</span>
+          </div>
+          {results.length === 0 ? (
+            <div className="watchlist-empty-state">
+              <strong>No evaluations were returned</strong>
+              <p>Try again later or check that the market data service is available.</p>
+            </div>
+          ) : (
+            <div className="watchlist-results-grid">
               {results.map((stock) => (
-                <tr key={stock.symbol}>
-                  <td><strong>{stock.symbol}</strong></td>
-                  <td><MarketCapIndicator marketCap={stock.market_cap} category={stock.market_cap_category} /></td>
-                  <td><ScoreIndicator score={stock.piotroskiScore} max={9} /></td>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <ScoreIndicator score={stock.valueScore} max={100} />
-                      {stock.valueWarning ? (
-                        <span title={stock.valueWarning} style={{ cursor: 'help' }}>⚠️</span>
-                      ) : null}
+                <article className="watchlist-result-card" key={stock.symbol}>
+                  <div className="watchlist-result-heading">
+                    <div>
+                      <strong>{stock.symbol}</strong>
+                      <span>{stock.company_name || 'Company evaluation'}</span>
                     </div>
-                  </td>
-                  <td><AnalystRating recommendation={stock.analyst_recommendation} /></td>
-                </tr>
+                    <MarketCapIndicator marketCap={stock.market_cap} category={stock.market_cap_category} />
+                  </div>
+                  <div className="watchlist-result-scores">
+                    <div>
+                      <span>Quality score</span>
+                      <ScoreIndicator score={stock.piotroskiScore} max={9} />
+                    </div>
+                    <div>
+                      <span>Value score</span>
+                      <ScoreIndicator score={stock.valueScore} max={100} />
+                    </div>
+                  </div>
+                  {stock.valueWarning && (
+                    <p className="watchlist-value-warning" title={stock.valueWarning}>
+                      <span aria-hidden="true">!</span>
+                      {stock.valueWarning}
+                    </p>
+                  )}
+                  <div className="watchlist-analyst">
+                    <span>Analyst consensus</span>
+                    <AnalystRating recommendation={stock.analyst_recommendation} />
+                  </div>
+                </article>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          )}
+        </section>
       )}
     </div>
   )

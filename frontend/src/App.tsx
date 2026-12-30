@@ -119,6 +119,13 @@ function App() {
               <span aria-hidden="true">⌁</span> Markets
             </button>
             <button
+              className={`site-nav-link ${view === 'watchlist' ? 'active' : ''}`}
+              onClick={() => navigateTo('watchlist')}
+              type="button"
+            >
+              <span aria-hidden="true">☆</span> Watchlist
+            </button>
+            <button
               className={`site-nav-link ${view === 'about' ? 'active' : ''}`}
               onClick={() => navigateTo('about')}
               type="button"
