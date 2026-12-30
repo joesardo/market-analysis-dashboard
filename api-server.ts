@@ -2,7 +2,7 @@ import express, { Request, Response } from 'express'
 import cors from 'cors'
 import fs from 'fs'
 import path from 'path'
-import { SectorBuilder } from './src/sector-builder'
+import { IndustryBuilder } from './src/industry-builder'
 import { DataFetcher } from './src/data-fetcher'
 import { PiotroskiEvaluator } from './src/piotroski-evaluator'
 import { ValueEvaluator } from './src/value-evaluator'
@@ -198,29 +198,10 @@ async function fetchMarketRates(yf: any): Promise<MarketRatesSnapshot> {
   }
 }
 
-// GET /api/sectors
-app.get('/api/sectors', async (_req: Request, res: Response) => {
-  try {
-    const sectors = await SectorBuilder.getSectors()
-    // Transform to array format for frontend
-    const sectorArray = Object.entries(sectors).map(([key, data]: [string, any]) => ({
-      name: data.name,
-      symbols: data.symbols
-    }))
-    const result: { [key: string]: any[] } = {}
-    Object.values(sectors).forEach((sector: any) => {
-      result[sector.name] = sector.symbols.map((symbol: string) => ({ symbol }))
-    })
-    res.json(result)
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch sectors' })
-  }
-})
-
 // GET /api/industries
 app.get('/api/industries', async (_req: Request, res: Response) => {
   try {
-    const industries = await SectorBuilder.getIndustries()
+    const industries = await IndustryBuilder.getIndustries()
     // Transform to array format for frontend
     const result: { [key: string]: any[] } = {}
     Object.values(industries).forEach((industry: any) => {
@@ -474,43 +455,6 @@ async function evaluateStocksSequentially(
   return results
 }
 
-// POST /api/evaluate/sector
-app.post('/api/evaluate/sector', async (req: Request, res: Response) => {
-  try {
-    const { sector } = req.body
-    if (!sector) {
-      return res.status(400).json({ error: 'Sector name required' })
-    }
-
-    const sectors = await SectorBuilder.getSectors()
-    
-    // Find the sector by comparing with the simplified name
-    let targetSector: any = null
-    for (const [_, sectorData] of Object.entries(sectors)) {
-      if ((sectorData as any).name === sector) {
-        targetSector = sectorData
-        break
-      }
-    }
-
-    if (!targetSector || !targetSector.symbols || targetSector.symbols.length === 0) {
-      return res.status(404).json({ error: 'Sector not found' })
-    }
-
-    // Evaluate stocks sequentially to avoid rate limiting
-    const results = await evaluateStocksSequentially(targetSector.symbols)
-    const sorted = results.sort((a: any, b: any) => {
-      if (b.piotroskiScore !== a.piotroskiScore) {
-        return b.piotroskiScore - a.piotroskiScore
-      }
-      return b.valueScore - a.valueScore
-    })
-    res.json(sorted)
-  } catch (error) {
-    res.status(500).json({ error: 'Failed to evaluate sector' })
-  }
-})
-
 // POST /api/evaluate/industry
 app.post('/api/evaluate/industry', async (req: Request, res: Response) => {
   try {
@@ -519,7 +463,7 @@ app.post('/api/evaluate/industry', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Industry name required' })
     }
 
-    const industries = await SectorBuilder.getIndustries()
+    const industries = await IndustryBuilder.getIndustries()
     
     // Find the industry by comparing with the name
     let targetIndustry: any = null
@@ -675,84 +619,6 @@ app.post('/api/watchlist/set', (req: Request, res: Response) => {
   }
 })
 
-// GET /api/evaluate/sector-stream - Server-Sent Events for streaming results
-app.get('/api/evaluate/sector-stream', async (req: Request, res: Response) => {
-  try {
-    const sector = req.query.sector as string
-    if (!sector) {
-      res.setHeader('Content-Type', 'text/event-stream')
-      res.setHeader('Cache-Control', 'no-cache')
-      res.setHeader('Connection', 'keep-alive')
-      res.setHeader('Access-Control-Allow-Origin', '*')
-      res.write('data: ' + JSON.stringify({ error: 'Sector name required', type: 'error' }) + '\n\n')
-      res.end()
-      return
-    }
-
-    res.setHeader('Content-Type', 'text/event-stream')
-    res.setHeader('Cache-Control', 'no-cache')
-    res.setHeader('Connection', 'keep-alive')
-    res.setHeader('Access-Control-Allow-Origin', '*')
-
-    const sectors = await SectorBuilder.getSectors()
-    
-    // Find the sector
-    let targetSector: any = null
-    for (const [_, sectorData] of Object.entries(sectors)) {
-      if ((sectorData as any).name === sector) {
-        targetSector = sectorData
-        break
-      }
-    }
-
-    if (!targetSector || !targetSector.symbols || targetSector.symbols.length === 0) {
-      res.write('data: ' + JSON.stringify({ error: 'Sector not found', type: 'error' }) + '\n\n')
-      res.end()
-      return
-    }
-
-    // Evaluate with progress callback
-    const failedSymbols: string[] = []
-    const failedDetails: { symbol: string; message: string }[] = []
-    const results = await evaluateStocksSequentially(
-      targetSector.symbols,
-      (current, total, result) => {
-        if (result) {
-          res.write('data: ' + JSON.stringify({ type: 'progress', result, current, total }) + '\n\n')
-        }
-      },
-      (symbol, message, current, total) => {
-        failedSymbols.push(symbol)
-        failedDetails.push({ symbol, message })
-        res.write('data: ' + JSON.stringify({ type: 'skipped', symbol, current, total }) + '\n\n')
-      }
-    )
-
-    // Send final results for sorting (primary: F-score, secondary: value score)
-    const sorted = results.sort((a: any, b: any) => {
-      if (b.piotroskiScore !== a.piotroskiScore) {
-        return b.piotroskiScore - a.piotroskiScore
-      }
-      return b.valueScore - a.valueScore
-    })
-    res.write('data: ' + JSON.stringify({ type: 'complete', results: sorted, failedSymbols, failedDetails }) + '\n\n')
-    res.end()
-  } catch (error) {
-    console.error('Error in sector-stream:', error)
-    if (!res.headersSent) {
-      res.setHeader('Content-Type', 'text/event-stream')
-      res.setHeader('Cache-Control', 'no-cache')
-      res.setHeader('Connection', 'keep-alive')
-      res.setHeader('Access-Control-Allow-Origin', '*')
-    }
-    res.write('data: ' + JSON.stringify({
-      error: error instanceof Error ? error.message : 'Failed to evaluate sector',
-      type: 'error'
-    }) + '\n\n')
-    res.end()
-  }
-})
-
 // GET /api/evaluate/industry-stream - Server-Sent Events for streaming results
 app.get('/api/evaluate/industry-stream', async (req: Request, res: Response) => {
   try {
@@ -772,7 +638,7 @@ app.get('/api/evaluate/industry-stream', async (req: Request, res: Response) => 
     res.setHeader('Connection', 'keep-alive')
     res.setHeader('Access-Control-Allow-Origin', '*')
 
-    const industries = await SectorBuilder.getIndustries()
+    const industries = await IndustryBuilder.getIndustries()
     
     // Find the industry
     let targetIndustry: any = null

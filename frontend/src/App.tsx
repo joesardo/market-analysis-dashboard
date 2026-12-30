@@ -1,23 +1,21 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useState } from 'react'
 import './App.css'
 import { api, RatesSnapshot } from './api'
 import Watchlist from './components/Watchlist'
-import SectorBrowser from './components/SectorBrowser'
 import IndustryBrowser from './components/IndustryBrowser'
 import QuoteLookup from './components/QuoteLookup'
 import RatesPanel from './components/RatesPanel'
 
-type View = 'watchlist' | 'sectors' | 'industries' | 'quote'
+type View = 'watchlist' | 'industries' | 'quote'
 
 function readRouteFromHash(): { view: View; symbol: string | null } {
   const params = new URLSearchParams(window.location.hash.slice(1))
   const requestedView = params.get('view')
   const view: View = requestedView === 'watchlist' ||
-    requestedView === 'sectors' ||
     requestedView === 'industries' ||
     requestedView === 'quote'
     ? requestedView
-    : 'sectors'
+    : 'industries'
 
   return { view, symbol: params.get('symbol') }
 }
@@ -30,10 +28,6 @@ function App() {
   const [rates, setRates] = useState<RatesSnapshot | null>(null)
   const [ratesLoading, setRatesLoading] = useState(false)
   const [ratesError, setRatesError] = useState('')
-  // Store component instances to preserve state when switching tabs
-  const sectorBrowserRef = useRef<any>(null)
-  const industryBrowserRef = useRef<any>(null)
-
   useEffect(() => {
     const syncRouteFromHash = () => {
       const route = readRouteFromHash()
@@ -108,12 +102,6 @@ function App() {
             Watchlist
           </button>
           <button 
-            className={`nav-btn ${view === 'sectors' ? 'active' : ''}`}
-            onClick={() => navigateTo('sectors')}
-          >
-            Sectors
-          </button>
-          <button 
             className={`nav-btn ${view === 'industries' ? 'active' : ''}`}
             onClick={() => navigateTo('industries')}
           >
@@ -139,11 +127,8 @@ function App() {
         <div style={{ display: view === 'watchlist' ? 'block' : 'none' }}>
           <Watchlist />
         </div>
-        <div style={{ display: view === 'sectors' ? 'block' : 'none' }}>
-          <SectorBrowser ref={sectorBrowserRef} />
-        </div>
         <div style={{ display: view === 'industries' ? 'block' : 'none' }}>
-          <IndustryBrowser ref={industryBrowserRef} market={rates} />
+          <IndustryBrowser market={rates} />
         </div>
         <div style={{ display: view === 'quote' ? 'block' : 'none' }}>
           <QuoteLookup symbol={selectedQuote} />

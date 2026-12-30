@@ -33,7 +33,7 @@ function cleanJsonFile(filename) {
   let removedCount = 0;
   const removed = [];
 
-  // Process each category (sector/industry)
+  // Process each industry
   for (const [category, tickers] of Object.entries(data)) {
     if (!Array.isArray(tickers)) continue;
     
@@ -67,13 +67,9 @@ function cleanJsonFile(filename) {
   return { before: totalBefore, after: totalAfter, removed: removedCount };
 }
 
-console.log('🧹 Cleaning ticker data from TradingView sources...');
-
-const sectorStats = cleanJsonFile('all-stocks-by-sector.json');
+console.log('🧹 Cleaning industry ticker data from TradingView...');
 const industryStats = cleanJsonFile('all-stocks-by-industry.json');
 
 console.log(`\n📊 Summary:`);
-console.log(`   Sectors: ${sectorStats.before} → ${sectorStats.after} (removed ${sectorStats.removed})`);
 console.log(`   Industries: ${industryStats.before} → ${industryStats.after} (removed ${industryStats.removed})`);
-console.log(`   Total removed: ${sectorStats.removed + industryStats.removed} invalid tickers`);
-console.log(`\n✅ Done! JSONs are now cleaned.`);
+console.log(`\n✅ Industry data is now cleaned.`);

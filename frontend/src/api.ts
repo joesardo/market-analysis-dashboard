@@ -72,11 +72,6 @@ export interface AnalystRecommendation {
   strongSell: number | null
 }
 
-export interface SectorData {
-  name: string
-  stocks: Stock[]
-}
-
 export interface IndustryData {
   name: string
   stocks: Stock[]
@@ -174,17 +169,6 @@ export const api = {
     return data
   },
 
-  async getSectors(): Promise<Record<string, Stock[]>> {
-    try {
-      const response = await fetch(`${API_URL}/sectors`)
-      if (!response.ok) throw new Error('Failed to fetch sectors')
-      return response.json()
-    } catch (error) {
-      console.error('Error fetching sectors:', error)
-      return {}
-    }
-  },
-
   async getIndustries(): Promise<Record<string, Stock[]>> {
     try {
       const response = await fetch(`${API_URL}/industries`)
@@ -193,87 +177,6 @@ export const api = {
     } catch (error) {
       console.error('Error fetching industries:', error)
       return {}
-    }
-  },
-
-  async evaluateSector(sectorName: string): Promise<Stock[]> {
-    try {
-      const response = await fetch(`${API_URL}/evaluate/sector`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sector: sectorName })
-      })
-      if (!response.ok) throw new Error('Failed to evaluate sector')
-      return response.json()
-    } catch (error) {
-      console.error('Error evaluating sector:', error)
-      return []
-    }
-  },
-
-  async evaluateSectorStream(
-    sectorName: string,
-    onResult: (result: Stock) => void,
-    onComplete: (allResults: Stock[], failedSymbols: string[], failedDetails: StockEvaluationFailure[]) => void,
-    onError: (error: string) => void
-  ): Promise<void> {
-    try {
-      console.log(`[Stream] Connecting to /evaluate/sector-stream for ${sectorName}`)
-      const url = `${API_URL}/evaluate/sector-stream?sector=${encodeURIComponent(sectorName)}`
-      console.log(`[Stream] URL: ${url}`)
-      
-      const eventSource = new EventSource(url)
-      const allResults: Stock[] = []
-      let hasReceivedData = false
-
-      const timeout = setTimeout(() => {
-        if (!hasReceivedData) {
-          console.error('[Stream] Timeout - no data received')
-          eventSource.close()
-          onError('Connection timeout - no data received')
-        }
-      }, STREAM_INITIAL_TIMEOUT_MS)
-
-      eventSource.onmessage = (event) => {
-        hasReceivedData = true
-        clearTimeout(timeout)
-        console.log(`[Stream] Message:`, event.data.substring(0, 100))
-        
-        try {
-          const data = JSON.parse(event.data)
-          console.log(`[Stream] Parsed:`, data.type, data.symbol || '')
-          
-          if (data.type === 'progress' && data.result) {
-            onResult(data.result)
-            allResults.push(data.result)
-          } else if (data.type === 'complete') {
-            console.log(`[Stream] Complete`)
-            onComplete(data.results || allResults, data.failedSymbols || [], data.failedDetails || [])
-            eventSource.close()
-          } else if (data.type === 'error') {
-            console.error(`[Stream] Error from server:`, data.error)
-            onError(data.error || 'Unknown error')
-            eventSource.close()
-          }
-        } catch (err) {
-          console.error('[Stream] Parse error:', err, event.data)
-        }
-      }
-
-      eventSource.onerror = (error) => {
-        clearTimeout(timeout)
-        console.error('[Stream] EventSource error:', error)
-        console.error('[Stream] ReadyState:', eventSource.readyState)
-        eventSource.close()
-        onError('Connection error')
-      }
-      
-      eventSource.onopen = () => {
-        console.log('[Stream] Connection opened')
-      }
-    } catch (error) {
-      console.error('[Stream] Exception:', error)
-      onError(error instanceof Error ? error.message : 'Unknown error')
     }
   },
 

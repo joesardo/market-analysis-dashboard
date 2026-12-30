@@ -1,4 +1,4 @@
-import { useState, useEffect, forwardRef, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { api, RatesSnapshot } from '../api'
 import AnalystRating from './AnalystRating'
 import MarketCapIndicator from './MarketCapIndicator'
@@ -309,7 +309,7 @@ function IndustryIcon({ name }: { name: string }) {
   )
 }
 
-const IndustryBrowser = forwardRef(function IndustryBrowser({ market }: IndustryBrowserProps) {
+function IndustryBrowser({ market }: IndustryBrowserProps) {
   const [industries, setIndustries] = useState<Industry[]>([])
   const [selectedIndustry, setSelectedIndustry] = useState<string>('')
   const [isBrowseCollapsed, setIsBrowseCollapsed] = useState(false)
@@ -655,6 +655,6 @@ const IndustryBrowser = forwardRef(function IndustryBrowser({ market }: Industry
       `}</style>
     </div>
   )
-})
+}
 
 export default IndustryBrowser

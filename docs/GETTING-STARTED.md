@@ -131,16 +131,16 @@ npm run dev -- TSLA AMZN BRK.B JPM FDX  # Try various symbols
 # Tech stocks
 npm run dev -- AAPL MSFT GOOGL NVDA META
 
-# Financial sector
+# Financial stocks
 npm run dev -- JPM BAC WFC GS BLK
 
 # Pharmaceuticals
 npm run dev -- JNJ PFE LLY AZN ABBV
 
-# Energy sector
+# Energy stocks
 npm run dev -- XOM CVX COP MPC
 
-# Mix of sectors
+# Stocks across industries
 npm run dev -- AAPL JPM XOM JNJ BA
 ```
 
@@ -265,7 +265,7 @@ Everything you need is documented:
 
 - [ ] Historical price tracking
 - [ ] Technical indicators (MA, RSI, MACD)
-- [ ] Sector comparison
+- [ ] Industry comparison
 - [ ] Portfolio analysis
 - [ ] Backtesting
 - [ ] Web dashboard

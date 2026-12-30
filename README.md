@@ -5,12 +5,11 @@ A lightweight, free stock evaluation application with CLI and web UI. Analyze pu
 ## Features
 
 - **Free Data Sources**: Uses Yahoo Finance (yfinance) for stock data - no API key required
-- **TradingView Stock Lists**: 11,700+ verified liquid US stocks (cleaned of OTC/Pink sheets)
-- **Comprehensive Industries**: 129 granular industry classifications with 11,400+ stocks
-- **Interactive Web UI**: Beautiful React interface for browsing sectors, industries, and watchlists
+- **TradingView Industry Lists**: 129 granular US industry classifications with 11,400+ stocks
+- **Interactive Web UI**: React interface for browsing industries and watchlists
 - **Piotroski F-Score Analysis**: Professional fundamental quality scoring (0-9)
 - **Value Score**: Multi-factor valuation with price positioning, P/E, P/B, and dividend yield
-- **Sector & Industry Screening**: Evaluate all stocks in a sector or industry with streaming results
+- **Industry Screening**: Evaluate industry lists from the CLI or browse and screen them in the web UI
 - **Watchlist Management**: Save a private-to-this-browser watchlist in browser storage (not synced across devices)
 - **CLI & Web Interface**: Use the command-line tool or open the web UI (Vite + React)
 
@@ -57,7 +56,6 @@ npm run dev
 Then open the URL shown in Terminal 2 (usually http://localhost:5174).
 
 The web interface provides:
-- 🌍 Sector Browser - Browse all 20 TradingView sectors with live streaming evaluation
 - 🏭 Industry Browser - Explore 129 granular industry classifications with instant loading
 - 📋 Watchlist - Manage your personal stock watchlist with real-time scores
 - 📊 Score Details - View Piotroski F-Score and Value Score breakdowns with metric analysis
@@ -94,10 +92,6 @@ The selected tab and quote search are reflected in the URL fragment (for example
 npm run dev -- AAPL
 npm run dev -- MSFT GOOGL TSLA
 
-# Screen by sector
-npm run dev -- "Electronic Technology"
-npm run dev -- "Healthcare"
-
 # Screen by industry
 npm run dev -- --industry "Software - Application"
 
@@ -108,8 +102,7 @@ npm run dev -- --watchlist
 npm run dev -- --top 10
 ```
 
-Available sectors (20 TradingView sectors):
-See [docs/SECTORS.md](docs/SECTORS.md) for the complete list of sectors and 129 industries.
+See [docs/INDUSTRIES.md](docs/INDUSTRIES.md) for industry examples and CLI usage.
 
 **Key Features of Data:**
 - ✅ **Cleaned Data**: Removed 11,184 OTC/Pink sheet tickers with unreliable Yahoo Finance data
@@ -152,12 +145,11 @@ The evaluation criteria are defined in `config/evaluation-criteria.json`. Each m
 
 ## Data Sources
 
-**Stock Lists**: [TradingView Scanner API](https://www.tradingview.com/markets/stocks-usa/sectorandindustry-sector/)
-- 20 TradingView sectors with 11,767 stocks (cleaned)
+**Industry Lists**: TradingView Scanner data
 - 129 granular industries with 11,493 stocks (cleaned)
 - Cleaned to remove OTC, Pink sheets, and 5+ char tickers (except GOOGL)
 - Pre-sorted by market cap
-- Updated via `npm run fetch:sectors` or `npm run fetch:industries`
+- Updated via `npm run fetch:industries`
 
 **Stock Fundamentals**: [Yahoo Finance (yfinance)](https://finance.yahoo.com/)
 - Piotroski F-Score components (ROE, margins, cash flow, etc.)
@@ -176,9 +168,6 @@ The evaluation criteria are defined in `config/evaluation-criteria.json`. Each m
 When you want to refresh the lists from TradingView:
 
 ```bash
-# Fetch all sectors
-npm run fetch:sectors
-
 # Fetch all industries
 npm run fetch:industries
 
@@ -186,11 +175,10 @@ npm run fetch:industries
 node clean-tickers.js
 ```
 
-These commands fetch data from TradingView's scanner API:
-- `all-stocks-by-sector.json` - 20 sectors with 11,767 stocks
+These commands fetch industry data from TradingView's scanner API:
 - `all-stocks-by-industry.json` - 129 industries with 11,493 stocks
 
-The `clean-tickers.js` script removes invalid tickers (OTC symbols, 5+ chars except GOOGL) and caches the cleaned data.
+The `clean-tickers.js` script removes invalid industry tickers (OTC symbols, 5+ chars except GOOGL).
 
 ## Project Structure
 
@@ -199,7 +187,7 @@ stock-evaluation-js/
 ├── src/
 │   ├── index.ts                 # CLI entry point
 │   ├── api-server.ts            # Express REST API server
-│   ├── sector-builder.ts        # Load sectors/industries from JSON (cached)
+│   ├── industry-builder.ts      # Load industries from JSON
 │   ├── piotroski-evaluator.ts   # F-Score calculation
 │   ├── value-evaluator.ts       # Value score calculation (reweighted metrics)
 │   ├── data-fetcher.ts          # Yahoo Finance data retrieval with validation
@@ -210,15 +198,12 @@ stock-evaluation-js/
 │   │   ├── App.tsx
 │   │   ├── api.ts               # API client with streaming support
 │   │   └── components/
-│   │       ├── SectorBrowser.tsx    # Streaming evaluation UI
 │   │       ├── IndustryBrowser.tsx  # Instant-load industries
 │   │       └── Watchlist.tsx        # Watchlist management
 │   └── vite.config.ts
 ├── config/
 │   └── evaluation-criteria.json      # Scoring thresholds
-├── all-stocks-by-sector.json        # TradingView sectors (11,767 stocks, cached)
 ├── all-stocks-by-industry.json      # TradingView industries (11,493 stocks, cached)
-├── sectors-fetch.js                 # Sector data fetcher
 ├── industries-fetch.js              # Industry data fetcher
 ├── clean-tickers.js                 # Remove OTC/invalid tickers
 ├── package.json
@@ -298,7 +283,7 @@ cd frontend && npm run dev
 
 # CLI evaluation (in root directory)
 npm run dev -- AAPL
-npm run dev -- "Electronic Technology"
+npm run dev -- --industry "Software - Application"
 ```
 
 ## Browser Support
@@ -321,7 +306,7 @@ Feel free to submit issues or PRs to:
 - Yahoo Finance data may be delayed by 15-20 minutes (market data lags)
 - Some stocks may fail to fetch (recently delisted, data gaps, delisted companies)
 - Historical data not available - only current prices and trailing 12-month metrics
-- TradingView data updates periodically (run `npm run fetch:sectors` or `npm run fetch:industries` to refresh)
+- TradingView industry data updates periodically (run `npm run fetch:industries` to refresh)
 - Web UI requires ES2020+ support (Chrome 91+, Firefox 89+, Safari 14+)
 - No support for crypto, forex, or international exchanges (US stocks only)
 
@@ -330,7 +315,7 @@ Feel free to submit issues or PRs to:
 - [ ] Export watchlist to CSV/JSON
 - [ ] Portfolio analysis and performance tracking
 - [ ] Backtesting historical recommendations
-- [ ] Advanced filtering (market cap ranges, sector comparisons)
+- [ ] Advanced filtering (market cap ranges, industry comparisons)
 - [ ] Email alerts for watchlist stocks
 - [ ] User accounts and cloud sync
 - [ ] Technical analysis indicators

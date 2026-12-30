@@ -164,5 +164,5 @@ console.assert(result.overall_score > 70, 'Should be BUY recommendation');
 4. Add historical data tracking for trends
 5. Build web UI for visualization
 6. Implement caching layer
-7. Add sector/industry comparison
+7. Add industry comparison
 8. Consider machine learning for pattern detection

@@ -1,13 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-interface SectorData {
-  [sector: string]: {
-    name: string;
-    symbols: string[];
-  };
-}
-
 interface IndustryData {
   [industry: string]: {
     name: string;
@@ -16,29 +9,10 @@ interface IndustryData {
 }
 
 /**
- * Load sectors and industries directly from TradingView verified data sources
- * No rebuild process needed - uses all-stocks-by-sector.json and all-stocks-by-industry.json directly
+ * Load industry classifications from TradingView's verified data source.
  */
-export class SectorBuilder {
-  private static readonly SECTORS_PATH = path.join(__dirname, '..', 'all-stocks-by-sector.json');
+export class IndustryBuilder {
   private static readonly INDUSTRIES_PATH = path.join(__dirname, '..', 'all-stocks-by-industry.json');
-
-  /**
-   * Load sector data directly from TradingView JSON file
-   */
-  private static loadSectorData(): Record<string, string[]> {
-    try {
-      if (!fs.existsSync(this.SECTORS_PATH)) {
-        console.error('❌ all-stocks-by-sector.json not found. Run: node sectors-fetch.js');
-        return {};
-      }
-
-      return JSON.parse(fs.readFileSync(this.SECTORS_PATH, 'utf-8')) as Record<string, string[]>;
-    } catch (error) {
-      console.error('Error loading sector data:', error);
-      return {};
-    }
-  }
 
   /**
    * Load industry data directly from TradingView JSON file
@@ -55,24 +29,6 @@ export class SectorBuilder {
       console.error('Error loading industry data:', error);
       return {};
     }
-  }
-
-  /**
-   * Get sectors from TradingView data
-   * Returns sectors with sorted symbols
-   */
-  static async getSectors(): Promise<SectorData> {
-    const sectorData = this.loadSectorData();
-    
-    const sectors: SectorData = {};
-    for (const [sectorName, symbols] of Object.entries(sectorData)) {
-      sectors[sectorName] = {
-        name: sectorName,
-        symbols: symbols.sort()
-      };
-    }
-
-    return sectors;
   }
 
   /**
@@ -94,7 +50,7 @@ export class SectorBuilder {
   }
 
   /**
-   * Rebuild industries from TradingView scanner API
+   * Reload industries from the current TradingView data file
    * Call this if you want fresh industry classification from TradingView
    */
   static async rebuildIndustries(): Promise<IndustryData> {

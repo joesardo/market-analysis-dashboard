@@ -258,7 +258,7 @@ npm run dev -- AAPL MSFT GOOGL TSLA AMZN BRK.B JPM
 - [ ] Web UI dashboard
 - [ ] Portfolio analysis
 - [ ] Technical indicators
-- [ ] Sector comparison
+- [ ] Industry comparison
 - [ ] Alert system
 - [ ] Mobile app
 

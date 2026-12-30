@@ -3,7 +3,7 @@ import * as path from 'path';
 import { Evaluator } from './evaluator';
 import { DataFetcher } from './data-fetcher';
 import { EvaluationCriteria, EvaluationResult } from './types';
-import { SectorBuilder } from './sector-builder';
+import { IndustryBuilder } from './industry-builder';
 import { PiotroskiEvaluator } from './piotroski-evaluator';
 import { ValueEvaluator } from './value-evaluator';
 import { WatchlistManager } from './watchlist-manager';
@@ -97,33 +97,18 @@ async function main() {
 
   // Handle special flags
   if (args[0] === '--rebuild' || args[0] === '--rebuild-all') {
-    console.log('🔄 Rebuilding industries from Yahoo Finance...');
-    const industries = await SectorBuilder.rebuildIndustries();
-    const sectors = await SectorBuilder.getSectors();
-    console.log('\n✅ Sectors (from TradingView JSON):');
-    Object.entries(sectors).forEach(([name, data]) => {
-      console.log(`  - ${name} (${data.symbols.length} stocks)`);
-    });
-    console.log('\n✅ Industries (from Yahoo Finance):');
+    console.log('🔄 Rebuilding industries from TradingView...');
+    const industries = await IndustryBuilder.rebuildIndustries();
+    console.log('\n✅ Available industries:');
     Object.entries(industries).forEach(([name, data]) => {
       console.log(`  - ${name} (${data.symbols.length} stocks)`);
     });
     process.exit(0);
   }
 
-  if (args[0] === '--rebuild-sectors') {
-    console.log('⚠️  Sectors are loaded directly from TradingView JSON. No rebuild needed.');
-    const sectors = await SectorBuilder.getSectors();
-    console.log('\n✅ Available sectors:');
-    Object.entries(sectors).forEach(([name, data]) => {
-      console.log(`  - ${name} (${data.symbols.length} stocks)`);
-    });
-    process.exit(0);
-  }
-
   if (args[0] === '--rebuild-industries') {
-    console.log('🔄 Rebuilding industry classification from Yahoo Finance...');
-    const industries = await SectorBuilder.rebuildIndustries();
+    console.log('🔄 Rebuilding industry classification from TradingView...');
+    const industries = await IndustryBuilder.rebuildIndustries();
     console.log('\n✅ Industries rebuilt! Available industries:');
     Object.entries(industries).forEach(([name, data]) => {
       console.log(`  - ${name} (${data.symbols.length} stocks)`);
@@ -134,14 +119,12 @@ async function main() {
   if (args.length === 0) {
     console.log('Stock Evaluation Tool - Piotroski F-Score Analysis\n');
     console.log('Usage: npm run dev -- SYMBOL [SYMBOL2] [SYMBOL3] ...');
-    console.log('       npm run dev -- SECTOR_NAME');
     console.log('       npm run dev -- --industry INDUSTRY_NAME');
     console.log('       npm run dev -- --watchlist');
     console.log('       npm run dev -- --top N');
     console.log('Examples:');
     console.log('  npm run dev -- AAPL');
     console.log('  npm run dev -- AAPL MSFT GOOGL');
-    console.log('  npm run dev -- "Electronic Technology"');
     console.log('  npm run dev -- --industry "Software - Application"');
     console.log('  npm run dev -- --watchlist');
     console.log('  npm run dev -- --top 10');
@@ -150,7 +133,6 @@ async function main() {
 
   // Determine symbols to evaluate
   let symbols: string[] = [];
-  let sectorName: string | null = null;
   let industryName: string | null = null;
   let isWatchlist = false;
 
@@ -170,7 +152,7 @@ async function main() {
       process.exit(1);
     }
     
-    const industries = await SectorBuilder.getIndustries();
+    const industries = await IndustryBuilder.getIndustries();
     const industryKey = Object.keys(industries).find(
       key => key.toLowerCase() === args.slice(1).join(' ').toLowerCase()
     );
@@ -194,33 +176,19 @@ async function main() {
     }
     
     const topN = parseInt(args[1]);
-    const sectors = await SectorBuilder.getSectors();
-    
-    // Collect all stocks from all sectors
+    const industries = await IndustryBuilder.getIndustries();
+
+    // Collect all stocks from all industries
     symbols = [];
-    Object.values(sectors).forEach((sector: any) => {
-      symbols.push(...sector.symbols);
+    Object.values(industries).forEach((industry) => {
+      symbols.push(...industry.symbols);
     });
     
     // Deduplicate
     symbols = [...new Set(symbols)];
     console.log(`\n⭐ Finding top ${topN} stocks from ${symbols.length} total stocks\n`);
   } else {
-    // Check if first argument is a sector name
-    const sectors = await SectorBuilder.getSectors();
-    const sectorKey = Object.keys(sectors).find(
-      key => key.toLowerCase() === args[0].toLowerCase()
-    );
-    
-    if (sectorKey) {
-      // It's a sector
-      symbols = sectors[sectorKey].symbols;
-      sectorName = sectorKey;
-      console.log(`\n🎯 Evaluating ${sectorKey} sector (${symbols.length} stocks)\n`);
-    } else {
-      // Treat all args as symbols
-      symbols = args;
-    }
+    symbols = args;
   }
 
   // Evaluate all stocks
@@ -321,13 +289,13 @@ async function main() {
     }
   }
 
-  // Show summary if evaluating sector, watchlist, industry, or top
-  if (sectorName || industryName || isWatchlist || args[0] === '--top') {
-    showSummary(results, sectorName, industryName, isWatchlist, args[0] === '--top' ? parseInt(args[1]) : undefined);
+  // Show summary if evaluating a watchlist, industry, or top list
+  if (industryName || isWatchlist || args[0] === '--top') {
+    showSummary(results, industryName, isWatchlist, args[0] === '--top' ? parseInt(args[1]) : undefined);
   }
 }
 
-function showSummary(results: SummaryResult[], sectorName?: string | null, industryName?: string | null, isWatchlist?: boolean, topN?: number) {
+function showSummary(results: SummaryResult[], industryName?: string | null, isWatchlist?: boolean, topN?: number) {
   if (results.length === 0) {
     console.log('No results to display');
     return;
@@ -343,9 +311,7 @@ function showSummary(results: SummaryResult[], sectorName?: string | null, indus
   
   // Build title based on evaluation type
   let title = '📊 SUMMARY - Ranked by Quality & Value';
-  if (sectorName) {
-    title = `📊 SUMMARY - ${sectorName} Sector (${results.length} stocks)`;
-  } else if (industryName) {
+  if (industryName) {
     title = `📊 SUMMARY - ${industryName} Industry (${results.length} stocks)`;
   } else if (isWatchlist) {
     title = `📊 SUMMARY - Your Watchlist (${results.length} stocks)`;
