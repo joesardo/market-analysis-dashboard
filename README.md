@@ -6,7 +6,8 @@ A lightweight, free stock evaluation application with CLI and web UI. Analyze pu
 
 - **Free Data Sources**: Uses Yahoo Finance (yfinance) for stock data - no API key required
 - **TradingView Industry Lists**: 129 granular US industry classifications with 11,400+ stocks
-- **Interactive Web UI**: React interface for browsing industries and watchlists
+- **Market Research**: Dedicated Markets page with index history, Treasury yields, commodities, and VIX trends
+- **Interactive Web UI**: React interface with Home, Markets, About, industry browsing, and watchlists
 - **Piotroski F-Score Analysis**: Professional fundamental quality scoring (0-9)
 - **Value Score**: Multi-factor valuation with price positioning, P/E, P/B, and dividend yield
 - **Industry Screening**: Evaluate industry lists from the CLI or browse and screen them in the web UI
@@ -158,6 +159,11 @@ The evaluation criteria are defined in `config/evaluation-criteria.json`. Each m
 - Company profiles and current pricing
 - 52-week high/low for value positioning
 
+**Market Research**: Yahoo Finance market data
+- Major indexes, Treasury yields, gold, silver, WTI crude oil, natural gas, and VIX
+- Up to one year of daily closing prices for supported market history charts
+- Yield spread and curve comparison between 3-month and 10-year Treasuries
+
 **Data Validation**:
 - Removed 11,184 invalid tickers (OTC/ADR with bad data)
 - Dividend yields capped at 20% (Yahoo Finance often returns 200%+ for delisted stocks)
@@ -305,7 +311,7 @@ Feel free to submit issues or PRs to:
 
 - Yahoo Finance data may be delayed by 15-20 minutes (market data lags)
 - Some stocks may fail to fetch (recently delisted, data gaps, delisted companies)
-- Historical data not available - only current prices and trailing 12-month metrics
+- Market history is limited to one year of daily closes for supported instruments; company historical charts are not available
 - TradingView industry data updates periodically (run `npm run fetch:industries` to refresh)
 - Web UI requires ES2020+ support (Chrome 91+, Firefox 89+, Safari 14+)
 - No support for crypto, forex, or international exchanges (US stocks only)

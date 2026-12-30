@@ -117,11 +117,10 @@ export interface RatePoint {
   label: string
   value: number | null
   changePct: number | null
-}
-
-export interface MarketIndex extends RatePoint {
   history: number[]
 }
+
+export type MarketIndex = RatePoint
 
 export interface RatesRegime {
   level: 'high' | 'normal' | 'low'
@@ -136,7 +135,9 @@ export interface RatesSnapshot {
     threeMonth: RatePoint
     tenYear: RatePoint
     gold: RatePoint
+    silver: RatePoint
     crudeOil: RatePoint
+    naturalGas: RatePoint
   }
   marketIndicators: {
     volatility: RatePoint

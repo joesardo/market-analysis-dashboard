@@ -74,11 +74,10 @@ interface MarketRatePoint {
   label: string
   value: number | null
   changePct: number | null
-}
-
-interface MarketIndex extends MarketRatePoint {
   history: number[]
 }
+
+type MarketIndex = MarketRatePoint
 
 interface MarketRatesSnapshot {
   timestamp: string
@@ -86,7 +85,9 @@ interface MarketRatesSnapshot {
     threeMonth: MarketRatePoint
     tenYear: MarketRatePoint
     gold: MarketRatePoint
+    silver: MarketRatePoint
     crudeOil: MarketRatePoint
+    naturalGas: MarketRatePoint
   }
   marketIndicators: {
     volatility: MarketRatePoint
@@ -105,13 +106,15 @@ async function fetchMarketRates(yf: any): Promise<MarketRatesSnapshot> {
     { symbol: '^IRX', label: '3-Month Treasury' },
     { symbol: '^TNX', label: '10-Year Treasury' },
     { symbol: 'GC=F', label: 'Gold' },
+    { symbol: 'SI=F', label: 'Silver' },
     { symbol: 'CL=F', label: 'Crude Oil (WTI)' },
+    { symbol: 'NG=F', label: 'Natural Gas' },
     { symbol: '^VIX', label: 'Volatility Index (VIX)' },
     { symbol: '^GSPC', label: 'S&P 500' },
     { symbol: '^DJI', label: 'Dow Jones' },
     { symbol: '^IXIC', label: 'Nasdaq Composite' }
   ]
-  const startDate = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
+  const startDate = new Date(Date.now() - 400 * 24 * 60 * 60 * 1000)
   const data = new Map<string, MarketIndex>()
   const warnings: string[] = []
 
@@ -129,10 +132,10 @@ async function fetchMarketRates(yf: any): Promise<MarketRatesSnapshot> {
         (point): point is { date?: Date; close: number } =>
           typeof point.close === 'number' && Number.isFinite(point.close)
       )
-      const history = quotes.map((point) => point.close)
+      const rawHistory = quotes.map((point) => point.close)
       const rawValue = typeof chart?.meta?.regularMarketPrice === 'number'
         ? chart.meta.regularMarketPrice
-        : history[history.length - 1] ?? null
+        : rawHistory[rawHistory.length - 1] ?? null
       const marketDate = chart?.meta?.regularMarketTime?.toISOString().slice(0, 10) ?? null
       let marketDayQuoteIndex = -1
       if (marketDate) {
@@ -151,13 +154,14 @@ async function fetchMarketRates(yf: any): Promise<MarketRatesSnapshot> {
       const changePct = rawValue !== null && previousValue !== null && previousValue !== 0
         ? ((rawValue - previousValue) / previousValue) * 100
         : null
+      const history = rawHistory.map((value) => normalizeYield(symbol, value) ?? value)
 
       data.set(symbol, {
         symbol,
         label,
         value: normalizeYield(symbol, rawValue),
         changePct,
-        history: ['^GSPC', '^DJI', '^IXIC'].includes(symbol) ? history.slice(-7) : []
+        history
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown chart error'
@@ -171,16 +175,15 @@ async function fetchMarketRates(yf: any): Promise<MarketRatesSnapshot> {
     throw new Error('Yahoo Finance returned no market data. Try refreshing later.')
   }
 
-  const get = (symbol: string) => {
-    const { history: _history, ...point } = data.get(symbol)!
-    return point
-  }
+  const get = (symbol: string) => data.get(symbol)!
 
   const rates = {
     threeMonth: get('^IRX'),
     tenYear: get('^TNX'),
     gold: get('GC=F'),
-    crudeOil: get('CL=F')
+    silver: get('SI=F'),
+    crudeOil: get('CL=F'),
+    naturalGas: get('NG=F')
   }
 
   return {
