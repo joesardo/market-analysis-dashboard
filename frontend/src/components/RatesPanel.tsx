@@ -1,20 +1,11 @@
-import { MarketIndex, RatePoint, RatesSnapshot } from '../api'
+import { MarketIndex, RatesSnapshot } from '../api'
+import { formatInstrumentValue } from '../market-format'
 
 interface RatesPanelProps {
   rates: RatesSnapshot | null
   loading: boolean
   error: string
   onRefresh: () => void
-}
-
-function formatInstrumentValue(item: RatePoint) {
-  if (item.value === null || item.value === undefined) return 'N/A'
-  if (item.symbol === '^IRX' || item.symbol === '^TNX') return `${item.value.toFixed(2)}%`
-  if (item.symbol === '^VIX') return item.value.toFixed(2)
-  if (item.symbol === '^GSPC' || item.symbol === '^DJI' || item.symbol === '^IXIC') {
-    return item.value.toLocaleString('en-US', { maximumFractionDigits: 2 })
-  }
-  return `$${item.value.toFixed(2)}`
 }
 
 function getChange(changePct: number | null) {

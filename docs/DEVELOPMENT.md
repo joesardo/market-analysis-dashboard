@@ -1,4 +1,4 @@
-# Stock Evaluation Tool - Development Guide
+# Market Analysis Dashboard - Development Guide
 
 ## Getting Started
 

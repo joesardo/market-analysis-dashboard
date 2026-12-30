@@ -1,4 +1,4 @@
-# 🎯 Stock Evaluation Tool - Setup Complete!
+# 🎯 Market Analysis Dashboard - Setup Complete!
 
 ## Your Project is Ready to Use
 

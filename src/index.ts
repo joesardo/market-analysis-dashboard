@@ -117,7 +117,7 @@ async function main() {
   }
 
   if (args.length === 0) {
-    console.log('Stock Evaluation Tool - Piotroski F-Score Analysis\n');
+    console.log('Market Analysis Dashboard - Piotroski F-Score Analysis\n');
     console.log('Usage: npm run dev -- SYMBOL [SYMBOL2] [SYMBOL3] ...');
     console.log('       npm run dev -- --industry INDUSTRY_NAME');
     console.log('       npm run dev -- --watchlist');

@@ -1,4 +1,4 @@
-# Stock Evaluation Tool - API Integration Guide
+# Market Analysis Dashboard - API Integration Guide
 
 This document covers integrating real stock data APIs.
 

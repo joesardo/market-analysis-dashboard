@@ -1,4 +1,4 @@
-# Stock Evaluation Tool Documentation Index
+# Market Analysis Dashboard Documentation Index
 
 ## Start Here
 

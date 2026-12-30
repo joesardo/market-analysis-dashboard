@@ -1,4 +1,4 @@
-# Stock Evaluation Tool
+# Market Analysis Dashboard
 
 A lightweight, free stock evaluation application with CLI and web UI. Analyze publicly traded companies using solid financial metrics—no paid APIs required.
 

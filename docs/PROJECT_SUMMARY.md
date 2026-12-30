@@ -1,4 +1,4 @@
-# Stock Evaluation Tool - Project Summary
+# Market Analysis Dashboard - Project Summary
 
 ## What's Been Built
 
