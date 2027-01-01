@@ -147,6 +147,21 @@ export interface RatesSnapshot {
   regime: RatesRegime
 }
 
+export interface IndustryProxyPoint {
+  symbol: string
+  label: string
+  value: number | null
+  changePct: number | null
+  monthChangePct: number | null
+  history: number[]
+}
+
+export interface IndustryProxySnapshot {
+  timestamp: string
+  proxies: Record<string, IndustryProxyPoint>
+  warnings: string[]
+}
+
 export const api = {
   async getRates(): Promise<RatesSnapshot> {
     const response = await fetch(`${API_URL}/market/rates`)
@@ -154,6 +169,17 @@ export const api = {
 
     if (!response.ok) {
       throw new Error(data?.error || 'Failed to fetch market rates')
+    }
+
+    return data
+  },
+
+  async getIndustryProxies(): Promise<IndustryProxySnapshot> {
+    const response = await fetch(`${API_URL}/market/industry-proxies`)
+    const data = await response.json()
+
+    if (!response.ok) {
+      throw new Error(data?.error || 'Failed to fetch industry performance data')
     }
 
     return data

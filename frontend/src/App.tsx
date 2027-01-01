@@ -210,8 +210,8 @@ function App() {
               <h3>Methodology</h3>
               <p>
                 Company analysis combines Piotroski F-Score quality signals with a multi-factor
-                value score. Industry outlooks use shared market indicators weighted by each
-                industry's sensitivities.
+                value score. Industry outlooks combine industry ETF proxy performance with relevant
+                Treasury, commodity, and volatility signals.
               </p>
               <p>Scores are informational summaries, not forecasts or recommendations.</p>
             </article>

@@ -201,6 +201,142 @@ async function fetchMarketRates(yf: any): Promise<MarketRatesSnapshot> {
   }
 }
 
+interface IndustryProxyPoint {
+  symbol: string
+  label: string
+  value: number | null
+  changePct: number | null
+  monthChangePct: number | null
+  history: number[]
+}
+
+interface IndustryProxySnapshot {
+  timestamp: string
+  proxies: Record<string, IndustryProxyPoint>
+  warnings: string[]
+}
+
+const INDUSTRY_PROXY_INSTRUMENTS = [
+  { symbol: 'SOXX', label: 'Semis ETF' },
+  { symbol: 'IGV', label: 'Software ETF' },
+  { symbol: 'IYZ', label: 'Telecom ETF' },
+  { symbol: 'KBE', label: 'Bank ETF' },
+  { symbol: 'KRE', label: 'Regional Bank ETF' },
+  { symbol: 'KIE', label: 'Insurance ETF' },
+  { symbol: 'VNQ', label: 'REIT ETF' },
+  { symbol: 'XHB', label: 'Homebuilder ETF' },
+  { symbol: 'XBI', label: 'Biotech ETF' },
+  { symbol: 'IHE', label: 'Pharmaceutical ETF' },
+  { symbol: 'IHI', label: 'Medical Device ETF' },
+  { symbol: 'IHF', label: 'Healthcare Provider ETF' },
+  { symbol: 'XLV', label: 'Healthcare ETF' },
+  { symbol: 'XRT', label: 'Retail ETF' },
+  { symbol: 'XLP', label: 'Consumer Staples ETF' },
+  { symbol: 'XLY', label: 'Consumer Discretionary ETF' },
+  { symbol: 'ITA', label: 'Aerospace & Defense ETF' },
+  { symbol: 'XLI', label: 'Industrial ETF' },
+  { symbol: 'CARZ', label: 'Automotive ETF' },
+  { symbol: 'XLE', label: 'Energy ETF' },
+  { symbol: 'XOP', label: 'Oil & Gas Exploration ETF' },
+  { symbol: 'OIH', label: 'Oil Services ETF' },
+  { symbol: 'AMLP', label: 'Pipeline ETF' },
+  { symbol: 'IYT', label: 'Transportation ETF' },
+  { symbol: 'GDX', label: 'Gold Miners ETF' },
+  { symbol: 'SIL', label: 'Silver Miners ETF' },
+  { symbol: 'SLX', label: 'Steel ETF' },
+  { symbol: 'XLB', label: 'Materials ETF' },
+  { symbol: 'XLU', label: 'Utilities ETF' },
+  { symbol: 'XLC', label: 'Media & Communications ETF' },
+  { symbol: 'IPAY', label: 'Payments ETF' },
+  { symbol: 'XLF', label: 'Financials ETF' },
+  { symbol: 'XLK', label: 'Technology ETF' },
+  { symbol: 'XLRE', label: 'Real Estate ETF' },
+  { symbol: 'ICLN', label: 'Clean Energy ETF' },
+  { symbol: 'MOO', label: 'Agribusiness ETF' },
+  { symbol: 'SPY', label: 'Broad Market ETF' }
+] as const
+
+const INDUSTRY_PROXY_CACHE_MS = 5 * 60 * 1000
+let industryProxyCache: { data: IndustryProxySnapshot; fetchedAt: number } | null = null
+let industryProxyRequest: Promise<IndustryProxySnapshot> | null = null
+
+async function fetchIndustryProxies(yf: any): Promise<IndustryProxySnapshot> {
+  const startDate = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000)
+  const proxies: Record<string, IndustryProxyPoint> = {}
+  const warnings: string[] = []
+  let nextInstrument = 0
+
+  const fetchNextProxy = async () => {
+    while (nextInstrument < INDUSTRY_PROXY_INSTRUMENTS.length) {
+      const { symbol, label } = INDUSTRY_PROXY_INSTRUMENTS[nextInstrument++]
+      try {
+        const chart = await withTimeout<{
+          meta?: {
+            regularMarketPrice?: number
+            regularMarketTime?: Date
+          }
+          quotes?: { date?: Date; close?: number | null }[]
+        }>(yf.chart(symbol, { period1: startDate, interval: '1d' }), 10000)
+
+        const quotes = (chart?.quotes ?? []).filter(
+          (point): point is { date?: Date; close: number } =>
+            typeof point.close === 'number' && Number.isFinite(point.close)
+        )
+        const value = typeof chart?.meta?.regularMarketPrice === 'number'
+          ? chart.meta.regularMarketPrice
+          : quotes[quotes.length - 1]?.close ?? null
+        const marketDate = chart?.meta?.regularMarketTime?.toISOString().slice(0, 10) ?? null
+        let marketDayQuoteIndex = -1
+        if (marketDate) {
+          quotes.forEach((point, index) => {
+            if (point.date?.toISOString().slice(0, 10) === marketDate) marketDayQuoteIndex = index
+          })
+        }
+        const previousQuoteIndex = marketDayQuoteIndex >= 0
+          ? marketDayQuoteIndex - 1
+          : quotes.length - 1
+        const previousValue = previousQuoteIndex >= 0 ? quotes[previousQuoteIndex].close : null
+        const changePct = value !== null && previousValue !== null && previousValue !== 0
+          ? ((value - previousValue) / previousValue) * 100
+          : null
+        const monthBaseIndex = quotes.length - 22
+        const monthBaseValue = monthBaseIndex >= 0 ? quotes[monthBaseIndex].close : null
+        const monthChangePct = value !== null && monthBaseValue !== null && monthBaseValue !== 0
+          ? ((value - monthBaseValue) / monthBaseValue) * 100
+          : null
+
+        proxies[symbol] = {
+          symbol,
+          label,
+          value,
+          changePct,
+          monthChangePct,
+          history: quotes.slice(-30).map((point) => point.close)
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown chart error'
+        console.warn(`Failed to fetch ${label} (${symbol}) data: ${message}`)
+        warnings.push(`${label} (${symbol}) data is unavailable.`)
+        proxies[symbol] = {
+          symbol,
+          label,
+          value: null,
+          changePct: null,
+          monthChangePct: null,
+          history: []
+        }
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: 5 }, () => fetchNextProxy()))
+  if (Object.values(proxies).every((proxy) => proxy.value === null)) {
+    throw new Error('No industry ETF proxy data is currently available.')
+  }
+
+  return { timestamp: new Date().toISOString(), proxies, warnings }
+}
+
 // GET /api/industries
 app.get('/api/industries', async (_req: Request, res: Response) => {
   try {
@@ -213,6 +349,33 @@ app.get('/api/industries', async (_req: Request, res: Response) => {
     res.json(result)
   } catch (error) {
     res.status(500).json({ error: 'Failed to fetch industries' })
+  }
+})
+
+// GET /api/market/industry-proxies
+app.get('/api/market/industry-proxies', async (_req: Request, res: Response) => {
+  if (industryProxyCache && Date.now() - industryProxyCache.fetchedAt < INDUSTRY_PROXY_CACHE_MS) {
+    res.json(industryProxyCache.data)
+    return
+  }
+
+  try {
+    const YahooFinance = require('yahoo-finance2').default
+    const yf = new YahooFinance({
+      suppressNotices: ['yahooSurvey'],
+      validation: { logErrors: false }
+    })
+    const request = industryProxyRequest ?? fetchIndustryProxies(yf)
+    industryProxyRequest = request
+    const data = await request
+    industryProxyCache = { data, fetchedAt: Date.now() }
+    res.json(data)
+  } catch (error) {
+    res.status(502).json({
+      error: error instanceof Error ? error.message : 'Failed to fetch industry proxy data'
+    })
+  } finally {
+    industryProxyRequest = null
   }
 })
 

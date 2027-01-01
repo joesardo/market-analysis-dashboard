@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import { api, RatesSnapshot } from '../api'
+import { api, IndustryProxyPoint, IndustryProxySnapshot, RatePoint, RatesSnapshot } from '../api'
+import { formatInstrumentValue } from '../market-format'
 import AnalystRating from './AnalystRating'
 import MarketCapIndicator from './MarketCapIndicator'
 import { ScoreIndicator } from './ScoreBar'
@@ -12,6 +13,68 @@ interface Industry {
 
 interface IndustryBrowserProps {
   market: RatesSnapshot | null
+}
+
+const INDUSTRY_PROXY_RULES: { terms: string[]; symbol: string }[] = [
+  { terms: ['semiconductor'], symbol: 'SOXX' },
+  { terms: ['computer communications', 'telecommunications equipment'], symbol: 'IYZ' },
+  { terms: ['electronic components'], symbol: 'SOXX' },
+  { terms: ['electronic equipment', 'electronic production equipment', 'electronics distributors'], symbol: 'XLI' },
+  { terms: ['computer peripherals', 'computer processing hardware'], symbol: 'XLK' },
+  { terms: ['software'], symbol: 'IGV' },
+  { terms: ['data processing services'], symbol: 'IPAY' },
+  { terms: ['major telecommunications', 'specialty telecommunications', 'wireless telecommunications'], symbol: 'IYZ' },
+  { terms: ['regional banks', 'savings banks'], symbol: 'KRE' },
+  { terms: ['major banks'], symbol: 'KBE' },
+  { terms: ['insurance'], symbol: 'KIE' },
+  { terms: ['real estate investment trusts', 'reit'], symbol: 'VNQ' },
+  { terms: ['real estate development', 'homebuilding'], symbol: 'XHB' },
+  { terms: ['biotechnology'], symbol: 'XBI' },
+  { terms: ['pharmaceutical'], symbol: 'IHE' },
+  { terms: ['medical specialties'], symbol: 'IHI' },
+  { terms: ['managed health care', 'hospital/nursing', 'medical/nursing', 'health industry'], symbol: 'IHF' },
+  { terms: ['medical'], symbol: 'XLV' },
+  { terms: ['internet retail', 'specialty stores', 'department stores', 'discount stores', 'electronics/appliance stores', 'retail'], symbol: 'XRT' },
+  { terms: ['electronics/appliances'], symbol: 'XLY' },
+  { terms: ['food', 'beverages', 'household/personal care', 'tobacco', 'drugstore'], symbol: 'XLP' },
+  { terms: ['motor vehicles', 'auto parts'], symbol: 'CARZ' },
+  { terms: ['restaurants', 'hotels/resorts', 'casinos/gaming', 'movies/entertainment', 'recreational products'], symbol: 'XLY' },
+  { terms: ['aerospace'], symbol: 'ITA' },
+  { terms: ['air freight', 'airlines', 'railroads', 'marine shipping', 'trucking', 'transportation'], symbol: 'IYT' },
+  { terms: ['oilfield', 'contract drilling'], symbol: 'OIH' },
+  { terms: ['pipelines'], symbol: 'AMLP' },
+  { terms: ['oil & gas production'], symbol: 'XOP' },
+  { terms: ['integrated oil', 'oil refining'], symbol: 'XLE' },
+  { terms: ['precious metals', 'gold'], symbol: 'GDX' },
+  { terms: ['silver'], symbol: 'SIL' },
+  { terms: ['steel'], symbol: 'SLX' },
+  { terms: ['alternative power'], symbol: 'ICLN' },
+  { terms: ['utilities', 'gas distributors', 'water utilities'], symbol: 'XLU' },
+  { terms: ['telecommunications', 'cable/satellite', 'broadcasting', 'publishing', 'media', 'advertising'], symbol: 'XLC' },
+  { terms: ['chemicals', 'aluminum', 'metals/minerals', 'construction materials', 'forest products', 'containers/packaging', 'pulp & paper', 'textiles'], symbol: 'XLB' },
+  { terms: ['agricultural'], symbol: 'MOO' }
+]
+
+const GROUP_PROXY_SYMBOL: Record<string, string> = {
+  Technology: 'XLK',
+  Financials: 'XLF',
+  Healthcare: 'XLV',
+  Consumer: 'XLY',
+  Energy: 'XLE',
+  Industrials: 'XLI',
+  Materials: 'XLB',
+  Utilities: 'XLU',
+  Transportation: 'IYT',
+  'Media & Telecom': 'XLC',
+  'Real Estate': 'XLRE',
+  Distribution: 'XLI',
+  Other: 'SPY'
+}
+
+function getIndustryProxySymbol(industryName: string): string {
+  const name = industryName.toLowerCase()
+  const match = INDUSTRY_PROXY_RULES.find(({ terms }) => terms.some((term) => name.includes(term)))
+  return match?.symbol ?? GROUP_PROXY_SYMBOL[getIndustryGroup(industryName)] ?? 'SPY'
 }
 
 const GROUP_ORDER = [
@@ -168,7 +231,121 @@ type OutlookTone = {
   reason: string
 }
 
-function getIndustryMarketOutlook(industryName: string, market: RatesSnapshot | null): OutlookTone {
+type MarketDriver = {
+  label: string
+  value: string
+  change: string
+  impact: string
+  history: number[]
+}
+
+function getIndustryFactorImpact(industryName: string, label: string): string {
+  const name = industryName.toLowerCase()
+  if (label === '10Y–3M yield spread') return 'Yield curve shape can widen or compress bank lending margins.'
+  if (label === 'Silver (input costs)') return 'Silver is an electronics input; price rises can increase component costs.'
+  if (label === 'Silver') return 'Silver prices influence precious-metals producers’ realized revenue.'
+  if (label === 'Gold') return 'Gold prices influence miners’ realized revenue.'
+  if (label === 'Natural gas') return 'Natural gas is a feedstock and energy cost for chemical producers.'
+  if (label === 'Crude oil') {
+    if (['integrated oil', 'oil & gas', 'oilfield', 'oil drilling', 'independent oil'].some((term) => name.includes(term))) {
+      return 'Crude prices affect energy producers’ realized revenue.'
+    }
+    return 'Crude prices are a major fuel-cost input for transportation.'
+  }
+  if (label === '10-Year Treasury') {
+    if (name.includes('insurance')) return 'Yields influence insurers’ investment income.'
+    if (['retail', 'stores', 'restaurants', 'hotels', 'apparel', 'motor vehicles'].some((term) => name.includes(term))) {
+      return 'Rates affect consumer financing and discretionary demand.'
+    }
+    if (name.includes('distributor') || name.includes('wholesale')) {
+      return 'Rates affect inventory financing and working-capital costs.'
+    }
+    if (['real estate', 'reit', 'homebuilding', 'utilities'].some((term) => name.includes(term))) {
+      return 'Yields affect borrowing costs and income-asset valuations.'
+    }
+    return 'Yields are a key discount-rate input for long-duration businesses.'
+  }
+  if (label === 'VIX volatility') return 'VIX tracks market-wide risk appetite and volatility.'
+  return 'Recent market history for this industry-sensitive factor.'
+}
+
+function getIndustryMarketDrivers(industryName: string, market: RatesSnapshot | null): MarketDriver[] {
+  if (!market) return []
+
+  const name = industryName.toLowerCase()
+  const has = (...terms: string[]) => terms.some((term) => name.includes(term))
+  const pointDriver = (label: string, point: RatePoint | undefined): MarketDriver | null => {
+    if (!point) return null
+    return {
+      label,
+      value: formatInstrumentValue(point),
+      change: point.changePct === null
+        ? 'Change unavailable'
+        : `${point.changePct > 0 ? '+' : ''}${point.changePct.toFixed(2)}% today`,
+      impact: getIndustryFactorImpact(industryName, label),
+      history: point.history.slice(-30)
+    }
+  }
+
+  let primary: MarketDriver | null = null
+  if (has('major banks', 'regional banks', 'savings banks')) {
+    const shortYield = market.rates.threeMonth.value
+    const longYield = market.rates.tenYear.value
+    if (shortYield !== null && longYield !== null) {
+      const spread = longYield - shortYield
+      const historyLength = Math.min(
+        market.rates.threeMonth.history.length,
+        market.rates.tenYear.history.length
+      )
+      const shortHistory = market.rates.threeMonth.history.slice(-historyLength)
+      const longHistory = market.rates.tenYear.history.slice(-historyLength)
+      primary = {
+        label: '10Y–3M yield spread',
+        value: `${spread > 0 ? '+' : ''}${Math.round(spread * 100)} bps`,
+        change: market.regime.curve === 'inverted' ? 'Inverted curve' : `${market.regime.curve} curve`,
+        impact: getIndustryFactorImpact(industryName, '10Y–3M yield spread'),
+        history: longHistory.map((value, index) => value - shortHistory[index]).slice(-30)
+      }
+    }
+  } else if (has('electronic components', 'electronic equipment', 'electronic production equipment',
+    'computer peripherals', 'computer processing hardware', 'semiconductors')) {
+    primary = pointDriver('Silver (input costs)', market.rates.silver)
+  } else if (has('silver')) {
+    primary = pointDriver('Silver', market.rates.silver)
+  } else if (has('gold', 'precious metals')) {
+    primary = pointDriver('Gold', market.rates.gold)
+  } else if (has('natural gas', 'gas utilities', 'fertilizer', 'chemicals')) {
+    primary = pointDriver('Natural gas', market.rates.naturalGas)
+  } else if (has('oil', 'petroleum', 'drilling', 'oilfield', 'refining', 'airlines', 'trucking', 'shipping', 'railroad')) {
+    primary = pointDriver('Crude oil', market.rates.crudeOil)
+  } else if (
+    has('real estate', 'reit', 'homebuilding', 'electric utilities', 'water utilities', 'software',
+      'internet', 'semiconductor', 'computer', 'electronic', 'biotech', 'investment managers',
+      'insurance', 'information technology')
+  ) {
+    primary = pointDriver('10-Year Treasury', market.rates.tenYear)
+  }
+
+  const volatilityValue = market.marketIndicators.volatility.value
+  const isRiskSensitive = has(
+    'software', 'internet', 'semiconductor', 'computer', 'electronic', 'biotechnology',
+    'specialty stores', 'department stores', 'restaurants', 'hotels', 'banks', 'investment',
+    'airlines', 'trucking', 'shipping', 'railroad'
+  )
+  const isDefensive = has('food', 'beverages', 'tobacco', 'utilities', 'water utilities')
+  if (!primary && volatilityValue !== null &&
+    ((isRiskSensitive && (volatilityValue >= 25 || volatilityValue <= 15)) ||
+      (isDefensive && volatilityValue >= 25))) {
+    primary = pointDriver('VIX volatility', market.marketIndicators.volatility)
+  }
+  return primary ? [primary] : []
+}
+
+function getIndustryMarketOutlook(
+  industryName: string,
+  market: RatesSnapshot | null,
+  proxy: IndustryProxyPoint | null
+): OutlookTone {
   if (!market) {
     return { kind: 'mixed', label: 'Mixed', reason: 'Market data unavailable' }
   }
@@ -201,6 +378,11 @@ function getIndustryMarketOutlook(industryName: string, market: RatesSnapshot | 
   const isStaples = has('food', 'beverages', 'tobacco', 'household/personal care', 'drugstore chains')
   const isEnergyProducer = has('integrated oil', 'oil & gas', 'oilfield', 'oil drilling', 'independent oil')
   const isGoldLinked = has('gold', 'precious metals')
+  const isSilverInputSensitive = has(
+    'electronic components', 'electronic equipment', 'electronic production equipment',
+    'computer peripherals', 'computer processing hardware', 'semiconductors'
+  )
+  const isNaturalGasInputSensitive = has('chemicals', 'fertilizer')
   const isTransport = has('airlines', 'trucking', 'marine shipping', 'air freight', 'railroads')
   const fallbackGroup = getIndustryGroup(industryName)
 
@@ -249,6 +431,24 @@ function getIndustryMarketOutlook(industryName: string, market: RatesSnapshot | 
     addSignal(Math.sign(goldChange), 1, `Gold ${goldChange > 0 ? 'rose' : 'fell'} ${Math.abs(goldChange).toFixed(1)}% today, affecting precious-metals producers`)
   }
 
+  const silverChange = market.rates.silver.changePct
+  if (isSilverInputSensitive && silverChange !== null && Math.abs(silverChange) >= 1.5) {
+    addSignal(
+      -Math.sign(silverChange),
+      1,
+      `Silver ${silverChange > 0 ? 'rose' : 'fell'} ${Math.abs(silverChange).toFixed(1)}% today, changing electronics input-cost pressure`
+    )
+  }
+
+  const naturalGasChange = market.rates.naturalGas.changePct
+  if (isNaturalGasInputSensitive && naturalGasChange !== null && Math.abs(naturalGasChange) >= 1.5) {
+    addSignal(
+      -Math.sign(naturalGasChange),
+      1,
+      `Natural gas ${naturalGasChange > 0 ? 'rose' : 'fell'} ${Math.abs(naturalGasChange).toFixed(1)}% today, changing chemical input-cost pressure`
+    )
+  }
+
   const volatility = market.marketIndicators?.volatility.value
   const isRiskSensitive = isGrowth || isDiscretionary || isBank || isBroker || isTransport
   if (volatility !== null && volatility !== undefined) {
@@ -261,19 +461,117 @@ function getIndustryMarketOutlook(industryName: string, market: RatesSnapshot | 
     }
   }
 
+  if (proxy?.monthChangePct !== null && proxy?.monthChangePct !== undefined &&
+    Math.abs(proxy.monthChangePct) >= 2) {
+    addSignal(
+      Math.sign(proxy.monthChangePct),
+      1,
+      `${proxy.label} (${proxy.symbol}) ${proxy.monthChangePct > 0 ? 'gained' : 'lost'} ${Math.abs(proxy.monthChangePct).toFixed(1)}% over the past month`
+    )
+  }
+
   const totalWeight = signals.reduce((total, signal) => total + signal.weight, 0)
   const score = totalWeight
     ? signals.reduce((total, signal) => total + signal.score * signal.weight, 0) / totalWeight
     : 0
   const reason = signals.length
     ? signals.map((signal) => signal.reason).join('; ')
-    : 'No strong rate, commodity, or volatility signal for this industry'
+    : 'No clear directional signal in rates, commodities, volatility, or industry-proxy performance'
 
   if (score >= 1.5) return { kind: 'tailwind', label: 'Tailwind', reason }
   if (score >= 0.5) return { kind: 'mild-tailwind', label: 'Mild Tailwind', reason }
   if (score <= -1.5) return { kind: 'headwind', label: 'Headwind', reason }
   if (score <= -0.5) return { kind: 'mild-headwind', label: 'Mild Headwind', reason }
   return { kind: 'mixed', label: 'Mixed', reason }
+}
+
+function MarketDriverSparkline({ values }: { values: number[] }) {
+  if (values.length < 2) return null
+
+  const min = Math.min(...values)
+  const spread = Math.max(...values) - min || 1
+  const points = values.map((value, index) => {
+    const x = (index / (values.length - 1)) * 80
+    const y = 20 - ((value - min) / spread) * 16
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  }).join(' ')
+
+  return (
+    <svg className="industry-driver-sparkline" viewBox="0 0 80 22" aria-hidden="true">
+      <polyline points={points} />
+    </svg>
+  )
+}
+
+function formatMarketChange(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return 'Unavailable'
+  return `${value > 0 ? '+' : ''}${value.toFixed(2)}%`
+}
+
+function changeTone(value: number | null): string {
+  if (value === null || value === 0) return 'industry-change-neutral'
+  return value > 0 ? 'industry-change-positive' : 'industry-change-negative'
+}
+
+function getProxyDisplayLabel(label: string): string {
+  return label
+    .replace(/ ETF$/, '')
+    .replace(/^Telecommunications$/, 'Telecom')
+    .replace(/^Semiconductor$/, 'Semis')
+    .replace(/^Biotechnology$/, 'Biotech')
+}
+
+function IndustryMarketDetails({
+  proxy,
+  factor,
+  loading
+}: {
+  proxy: IndustryProxyPoint | null
+  factor: MarketDriver | null
+  loading: boolean
+}) {
+  return (
+    <div className={`industry-market-details${factor ? ' has-factor' : ''}`}>
+      {proxy ? (
+        <div className="industry-proxy-performance">
+          <div className="industry-proxy-heading">
+            <span title="ETF proxy; its holdings may not exactly match this industry">
+              {proxy.symbol} · {getProxyDisplayLabel(proxy.label)}
+            </span>
+            <strong className={changeTone(proxy.monthChangePct)}>
+              {formatMarketChange(proxy.monthChangePct)} <small>1M</small>
+            </strong>
+          </div>
+          <div className="industry-proxy-periods">
+            <span className={changeTone(proxy.changePct)}>
+              1D {formatMarketChange(proxy.changePct)}
+            </span>
+            <span>{formatInstrumentValue({
+              symbol: proxy.symbol,
+              label: proxy.label,
+              value: proxy.value,
+              changePct: proxy.changePct,
+              history: proxy.history
+            })}</span>
+          </div>
+          <MarketDriverSparkline values={proxy.history} />
+        </div>
+      ) : (
+        <div className="industry-proxy-unavailable">
+          {loading ? 'Loading industry ETF data…' : 'Industry ETF proxy unavailable'}
+        </div>
+      )}
+      {factor && (
+        <div className="industry-factor-detail">
+          <span>{factor.label}</span>
+          <strong>{factor.value}</strong>
+          <small>{factor.change}</small>
+          <small className="industry-factor-impact">{factor.impact}</small>
+          <MarketDriverSparkline values={factor.history} />
+        </div>
+      )}
+    </div>
+  )
 }
 
 function getIndustryIconKind(name: string): string {
@@ -311,6 +609,9 @@ function IndustryIcon({ name }: { name: string }) {
 
 function IndustryBrowser({ market }: IndustryBrowserProps) {
   const [industries, setIndustries] = useState<Industry[]>([])
+  const [industryProxies, setIndustryProxies] = useState<IndustryProxySnapshot | null>(null)
+  const [industryProxyLoading, setIndustryProxyLoading] = useState(true)
+  const [industryProxyError, setIndustryProxyError] = useState('')
   const [selectedIndustry, setSelectedIndustry] = useState<string>('')
   const [isBrowseCollapsed, setIsBrowseCollapsed] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -346,10 +647,33 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
     loadIndustries()
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+    api.getIndustryProxies()
+      .then((snapshot) => {
+        if (!cancelled) setIndustryProxies(snapshot)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setIndustryProxyError(err instanceof Error ? err.message : 'Failed to load industry ETF data')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIndustryProxyLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const filteredIndustries = industries.filter((industry) => {
     if (!industry.name.toLowerCase().includes(searchTerm.trim().toLowerCase())) return false
     if (sectorFilter !== 'all' && getIndustryGroup(industry.name) !== sectorFilter) return false
-    if (outlookFilter !== 'all' && getIndustryMarketOutlook(industry.name, market).kind !== outlookFilter) return false
+    const proxySymbol = getIndustryProxySymbol(industry.name)
+    const proxy = industryProxies?.proxies[proxySymbol] ?? null
+    if (outlookFilter !== 'all' &&
+      getIndustryMarketOutlook(industry.name, market, proxy).kind !== outlookFilter) return false
     return true
   })
 
@@ -518,9 +842,15 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
               </label>
               <div className="industry-market-note">
                 <span aria-hidden="true">ⓘ</span>
-                Market signals are short-term indicators, not forecasts.
+                ETF proxies approximate industry performance; they are not exact baskets.
               </div>
             </div>
+
+            {industryProxyError && (
+              <p className="industry-proxy-warning" role="status">
+                Industry ETF data unavailable: {industryProxyError}. Rate and commodity signals remain available.
+              </p>
+            )}
 
             {loading ? null : filteredIndustries.length === 0 ? (
               <div className="industry-empty-state">
@@ -542,7 +872,10 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
 
                     <div className="industry-card-grid">
                       {items.map((industry) => {
-                        const outlook = getIndustryMarketOutlook(industry.name, market)
+                        const proxySymbol = getIndustryProxySymbol(industry.name)
+                        const proxy = industryProxies?.proxies[proxySymbol] ?? null
+                        const outlook = getIndustryMarketOutlook(industry.name, market, proxy)
+                        const drivers = getIndustryMarketDrivers(industry.name, market)
                         const isSelected = selectedIndustry === industry.name
                         return (
                           <button
@@ -560,15 +893,20 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
                               </div>
                               <span
                                 className={`industry-outlook-badge outlook-${outlook.kind}`}
+                                role="img"
+                                aria-label={`Market outlook: ${outlook.label}. ${outlook.reason}`}
                                 title={`${outlook.label}: ${outlook.reason}`}
                               >
                                 <span aria-hidden="true" className="industry-outlook-icon">
                                   {outlook.kind === 'mixed' ? '−' : outlook.kind.includes('headwind') || outlook.kind === 'headwind' ? '↘' : '↗'}
                                 </span>
-                                {outlook.label}
                               </span>
                             </div>
-                            <p className="industry-outlook-reason" title={outlook.reason}>{outlook.reason}</p>
+                            <IndustryMarketDetails
+                              proxy={proxy}
+                              factor={drivers[0] ?? null}
+                              loading={industryProxyLoading}
+                            />
                           </button>
                         )
                       })}
