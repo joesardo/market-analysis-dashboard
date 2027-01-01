@@ -92,17 +92,15 @@
 }
 
 .industry-evaluate-button {
+  width: 2.5rem;
+  min-width: 2.5rem;
+  padding: 0.45rem;
   background: linear-gradient(135deg, #1689ff, #0864db);
   font-weight: 650;
 }
 
 .industry-evaluate-button > span {
   font-size: 1.15rem;
-}
-
-.industry-collapse-button {
-  border-color: #234363;
-  background: rgba(15, 35, 60, 0.8);
 }
 
 .industry-search {
@@ -218,7 +216,14 @@
   font-size: 1.05rem;
 }
 
-.industry-group-heading > span {
+.industry-group-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+
+.industry-group-actions > span {
   padding: 0.28rem 0.55rem;
   border: 1px solid #234363;
   border-radius: 0.5rem;
@@ -226,6 +231,43 @@
   color: #bfd0e2;
   font-size: 0.72rem;
   white-space: nowrap;
+}
+
+.industry-group-collapse-button {
+  display: inline-flex;
+  width: 1.8rem;
+  height: 1.8rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #234363;
+  border-radius: 0.5rem;
+  background: #0a1e36;
+  color: #bfd0e2;
+  cursor: pointer;
+}
+
+.industry-group-collapse-button:hover {
+  border-color: #2187d6;
+  color: #f0f6ff;
+}
+
+.industry-group-collapse-button:focus-visible {
+  outline: 2px solid #3ca8ff;
+  outline-offset: 2px;
+}
+
+.industry-group-collapse-button svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.industry-group-collapse-button path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }
 
 .industry-card-grid {
@@ -291,9 +333,8 @@
 }
 
 .industry-outlook-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   flex: 0 0 auto;
   width: 1.3rem;
   height: 1.3rem;
@@ -306,8 +347,23 @@
 }
 
 .industry-outlook-icon {
-  font-size: 0.75rem;
-  line-height: 0.8;
+  display: block;
+  width: 0.72rem;
+  height: 0.72rem;
+}
+
+.industry-outlook-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.industry-outlook-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
 }
 
 .outlook-tailwind {
@@ -336,23 +392,15 @@
 }
 
 .industry-market-details {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem;
   margin-top: 0.65rem;
 }
 
-.industry-market-details.has-factor {
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-}
-
-.industry-proxy-performance,
-.industry-factor-detail {
+.industry-proxy-performance {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 0.5rem 0.6rem 0.35rem;
+  padding: 0.5rem 0.6rem 0.45rem;
   border: 1px solid rgba(44, 83, 121, 0.75);
   border-radius: 0.5rem;
   background: rgba(5, 19, 36, 0.62);
@@ -367,7 +415,7 @@
 }
 
 .industry-proxy-heading > span,
-.industry-factor-detail > span {
+.industry-factor-summary > span {
   overflow: hidden;
   color: #9fb8d2;
   font-size: 0.64rem;
@@ -400,29 +448,33 @@
   color: #a9c1da;
 }
 
-.industry-factor-detail strong {
-  overflow: hidden;
-  color: #e5f2ff;
-  font-size: 0.68rem;
+.industry-factor-summary {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.45rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid rgba(44, 83, 121, 0.55);
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
+}
+
+.industry-factor-summary > span {
+  flex: 0 1 auto;
+}
+
+.industry-factor-summary > strong {
+  color: #e5f2ff;
+  font-size: 0.65rem;
   white-space: nowrap;
 }
 
-.industry-factor-detail > small {
+.industry-factor-summary > small {
   overflow: hidden;
+  margin-left: auto;
   color: #91a9c2;
-  font-size: 0.61rem;
+  font-size: 0.59rem;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.industry-factor-detail > .industry-factor-impact {
-  display: -webkit-box;
-  white-space: normal;
-  line-height: 1.3;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .industry-proxy-unavailable {
@@ -441,7 +493,7 @@
 
 .industry-driver-sparkline {
   width: 100%;
-  height: 1.25rem;
+  height: 1.4rem;
   overflow: visible;
 }
 
@@ -563,7 +615,8 @@
     flex-direction: column;
   }
 
-  .industry-group-heading > span {
+  .industry-group-actions {
+    align-self: flex-end;
     margin-left: 2.85rem;
   }
 
@@ -571,4 +624,7 @@
     flex: 1 1 auto;
   }
 
+  .industry-header-actions .industry-evaluate-button {
+    flex: 0 0 auto;
+  }
 }

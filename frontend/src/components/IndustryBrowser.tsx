@@ -236,13 +236,11 @@ type MarketDriver = {
   value: string
   change: string
   impact: string
-  history: number[]
 }
 
 function getIndustryFactorImpact(industryName: string, label: string): string {
   const name = industryName.toLowerCase()
   if (label === '10Y–3M yield spread') return 'Yield curve shape can widen or compress bank lending margins.'
-  if (label === 'Silver (input costs)') return 'Silver is an electronics input; price rises can increase component costs.'
   if (label === 'Silver') return 'Silver prices influence precious-metals producers’ realized revenue.'
   if (label === 'Gold') return 'Gold prices influence miners’ realized revenue.'
   if (label === 'Natural gas') return 'Natural gas is a feedstock and energy cost for chemical producers.'
@@ -254,16 +252,8 @@ function getIndustryFactorImpact(industryName: string, label: string): string {
   }
   if (label === '10-Year Treasury') {
     if (name.includes('insurance')) return 'Yields influence insurers’ investment income.'
-    if (['retail', 'stores', 'restaurants', 'hotels', 'apparel', 'motor vehicles'].some((term) => name.includes(term))) {
-      return 'Rates affect consumer financing and discretionary demand.'
-    }
-    if (name.includes('distributor') || name.includes('wholesale')) {
-      return 'Rates affect inventory financing and working-capital costs.'
-    }
-    if (['real estate', 'reit', 'homebuilding', 'utilities'].some((term) => name.includes(term))) {
-      return 'Yields affect borrowing costs and income-asset valuations.'
-    }
-    return 'Yields are a key discount-rate input for long-duration businesses.'
+    if (name.includes('investment managers')) return 'Rates affect asset yields and financing activity.'
+    return 'Yields affect borrowing costs and income-asset valuations.'
   }
   if (label === 'VIX volatility') return 'VIX tracks market-wide risk appetite and volatility.'
   return 'Recent market history for this industry-sensitive factor.'
@@ -282,8 +272,7 @@ function getIndustryMarketDrivers(industryName: string, market: RatesSnapshot | 
       change: point.changePct === null
         ? 'Change unavailable'
         : `${point.changePct > 0 ? '+' : ''}${point.changePct.toFixed(2)}% today`,
-      impact: getIndustryFactorImpact(industryName, label),
-      history: point.history.slice(-30)
+      impact: getIndustryFactorImpact(industryName, label)
     }
   }
 
@@ -293,35 +282,24 @@ function getIndustryMarketDrivers(industryName: string, market: RatesSnapshot | 
     const longYield = market.rates.tenYear.value
     if (shortYield !== null && longYield !== null) {
       const spread = longYield - shortYield
-      const historyLength = Math.min(
-        market.rates.threeMonth.history.length,
-        market.rates.tenYear.history.length
-      )
-      const shortHistory = market.rates.threeMonth.history.slice(-historyLength)
-      const longHistory = market.rates.tenYear.history.slice(-historyLength)
       primary = {
         label: '10Y–3M yield spread',
         value: `${spread > 0 ? '+' : ''}${Math.round(spread * 100)} bps`,
         change: market.regime.curve === 'inverted' ? 'Inverted curve' : `${market.regime.curve} curve`,
-        impact: getIndustryFactorImpact(industryName, '10Y–3M yield spread'),
-        history: longHistory.map((value, index) => value - shortHistory[index]).slice(-30)
+        impact: getIndustryFactorImpact(industryName, '10Y–3M yield spread')
       }
     }
-  } else if (has('electronic components', 'electronic equipment', 'electronic production equipment',
-    'computer peripherals', 'computer processing hardware', 'semiconductors')) {
-    primary = pointDriver('Silver (input costs)', market.rates.silver)
   } else if (has('silver')) {
     primary = pointDriver('Silver', market.rates.silver)
   } else if (has('gold', 'precious metals')) {
     primary = pointDriver('Gold', market.rates.gold)
-  } else if (has('natural gas', 'gas utilities', 'fertilizer', 'chemicals')) {
+  } else if (has('fertilizer', 'chemicals')) {
     primary = pointDriver('Natural gas', market.rates.naturalGas)
   } else if (has('oil', 'petroleum', 'drilling', 'oilfield', 'refining', 'airlines', 'trucking', 'shipping', 'railroad')) {
     primary = pointDriver('Crude oil', market.rates.crudeOil)
   } else if (
-    has('real estate', 'reit', 'homebuilding', 'electric utilities', 'water utilities', 'software',
-      'internet', 'semiconductor', 'computer', 'electronic', 'biotech', 'investment managers',
-      'insurance', 'information technology')
+    has('real estate', 'reit', 'homebuilding', 'electric utilities', 'water utilities', 'gas distributors',
+      'insurance', 'investment managers')
   ) {
     primary = pointDriver('10-Year Treasury', market.rates.tenYear)
   }
@@ -369,7 +347,6 @@ function getIndustryMarketOutlook(
   const isInsurer = has('insurance')
   const isBroker = has('investment banks/brokers', 'investment managers', 'investment trusts/mutual funds')
   const isUtility = has('electric utilities', 'water utilities', 'gas distributors', 'alternative power generation')
-  const isMedia = has('telecommunications', 'cable/satellite', 'broadcasting', 'media conglomerates')
   const isGrowth = has('software', 'internet', 'semiconductor', 'computer', 'electronic')
   const isDiscretionary = has(
     'apparel', 'specialty stores', 'department stores', 'discount stores', 'restaurants',
@@ -378,10 +355,6 @@ function getIndustryMarketOutlook(
   const isStaples = has('food', 'beverages', 'tobacco', 'household/personal care', 'drugstore chains')
   const isEnergyProducer = has('integrated oil', 'oil & gas', 'oilfield', 'oil drilling', 'independent oil')
   const isGoldLinked = has('gold', 'precious metals')
-  const isSilverInputSensitive = has(
-    'electronic components', 'electronic equipment', 'electronic production equipment',
-    'computer peripherals', 'computer processing hardware', 'semiconductors'
-  )
   const isNaturalGasInputSensitive = has('chemicals', 'fertilizer')
   const isTransport = has('airlines', 'trucking', 'marine shipping', 'air freight', 'railroads')
   const fallbackGroup = getIndustryGroup(industryName)
@@ -404,15 +377,6 @@ function getIndustryMarketOutlook(
   } else if (isBroker) {
     if (isFalling) addSignal(1, 1.25, 'Falling rates may support risk appetite and transaction activity')
     else if (isHigh && isRising) addSignal(-1, 1.25, 'High and rising rates can tighten financing conditions')
-  } else if (isMedia || isGrowth) {
-    if (isHigh || isRising) addSignal(-1, 1.25, 'Higher discount rates can weigh on long-duration valuations')
-    else if (isLow || isFalling) addSignal(1, 1.25, 'Lower discount rates can support long-duration valuations')
-  } else if (isDiscretionary) {
-    if (isHigh || isRising) addSignal(-1, 1.25, 'Higher rates can weigh on consumer financing and discretionary demand')
-    else if (isLow || isFalling) addSignal(1, 1.25, 'Easier rates can support consumer financing and discretionary demand')
-  } else if (isTransport) {
-    if (isHigh || isRising) addSignal(-1, 1.25, 'Higher rates can add financing pressure to transport businesses')
-    else if (isFalling) addSignal(1, 1.25, 'Falling rates can ease transport financing conditions')
   } else if (fallbackGroup === 'Financials' && isInverted) {
     addSignal(-1, 1.25, 'An inverted yield curve can pressure spread-dependent financial businesses')
   }
@@ -429,15 +393,6 @@ function getIndustryMarketOutlook(
   const goldChange = market.rates.gold.changePct
   if (isGoldLinked && goldChange !== null && Math.abs(goldChange) >= 1.5) {
     addSignal(Math.sign(goldChange), 1, `Gold ${goldChange > 0 ? 'rose' : 'fell'} ${Math.abs(goldChange).toFixed(1)}% today, affecting precious-metals producers`)
-  }
-
-  const silverChange = market.rates.silver.changePct
-  if (isSilverInputSensitive && silverChange !== null && Math.abs(silverChange) >= 1.5) {
-    addSignal(
-      -Math.sign(silverChange),
-      1,
-      `Silver ${silverChange > 0 ? 'rose' : 'fell'} ${Math.abs(silverChange).toFixed(1)}% today, changing electronics input-cost pressure`
-    )
   }
 
   const naturalGasChange = market.rates.naturalGas.changePct
@@ -491,13 +446,13 @@ function MarketDriverSparkline({ values }: { values: number[] }) {
   const min = Math.min(...values)
   const spread = Math.max(...values) - min || 1
   const points = values.map((value, index) => {
-    const x = (index / (values.length - 1)) * 80
-    const y = 20 - ((value - min) / spread) * 16
+    const x = 2 + (index / (values.length - 1)) * 76
+    const y = 19 - ((value - min) / spread) * 14
     return `${x.toFixed(1)},${y.toFixed(1)}`
   }).join(' ')
 
   return (
-    <svg className="industry-driver-sparkline" viewBox="0 0 80 22" aria-hidden="true">
+    <svg className="industry-driver-sparkline" viewBox="0 0 80 22" preserveAspectRatio="none" aria-hidden="true">
       <polyline points={points} />
     </svg>
   )
@@ -531,45 +486,49 @@ function IndustryMarketDetails({
   loading: boolean
 }) {
   return (
-    <div className={`industry-market-details${factor ? ' has-factor' : ''}`}>
-      {proxy ? (
-        <div className="industry-proxy-performance">
-          <div className="industry-proxy-heading">
-            <span title="ETF proxy; its holdings may not exactly match this industry">
-              {proxy.symbol} · {getProxyDisplayLabel(proxy.label)}
-            </span>
-            <strong className={changeTone(proxy.monthChangePct)}>
-              {formatMarketChange(proxy.monthChangePct)} <small>1M</small>
-            </strong>
+    <div className="industry-market-details">
+      <div className="industry-proxy-performance">
+        {proxy ? (
+          <>
+            <div className="industry-proxy-heading">
+              <span title="ETF proxy; its holdings may not exactly match this industry">
+                {proxy.symbol} · {getProxyDisplayLabel(proxy.label)}
+              </span>
+              <strong className={changeTone(proxy.monthChangePct)}>
+                {formatMarketChange(proxy.monthChangePct)} <small>1M</small>
+              </strong>
+            </div>
+            <div className="industry-proxy-periods">
+              <span className={changeTone(proxy.changePct)}>
+                1D {formatMarketChange(proxy.changePct)}
+              </span>
+              <span>{formatInstrumentValue({
+                symbol: proxy.symbol,
+                label: proxy.label,
+                value: proxy.value,
+                changePct: proxy.changePct,
+                history: proxy.history
+              })}</span>
+            </div>
+            <MarketDriverSparkline values={proxy.history} />
+          </>
+        ) : (
+          <div className="industry-proxy-unavailable">
+            {loading ? 'Loading industry ETF data…' : 'Industry ETF proxy unavailable'}
           </div>
-          <div className="industry-proxy-periods">
-            <span className={changeTone(proxy.changePct)}>
-              1D {formatMarketChange(proxy.changePct)}
-            </span>
-            <span>{formatInstrumentValue({
-              symbol: proxy.symbol,
-              label: proxy.label,
-              value: proxy.value,
-              changePct: proxy.changePct,
-              history: proxy.history
-            })}</span>
+        )}
+        {factor && (
+          <div
+            className="industry-factor-summary"
+            title={factor.impact}
+            aria-label={`${factor.label}: ${factor.value}; ${factor.change}. ${factor.impact}`}
+          >
+            <span>{factor.label}</span>
+            <strong>{factor.value}</strong>
+            <small>{factor.change}</small>
           </div>
-          <MarketDriverSparkline values={proxy.history} />
-        </div>
-      ) : (
-        <div className="industry-proxy-unavailable">
-          {loading ? 'Loading industry ETF data…' : 'Industry ETF proxy unavailable'}
-        </div>
-      )}
-      {factor && (
-        <div className="industry-factor-detail">
-          <span>{factor.label}</span>
-          <strong>{factor.value}</strong>
-          <small>{factor.change}</small>
-          <small className="industry-factor-impact">{factor.impact}</small>
-          <MarketDriverSparkline values={factor.history} />
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }
@@ -613,7 +572,7 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
   const [industryProxyLoading, setIndustryProxyLoading] = useState(true)
   const [industryProxyError, setIndustryProxyError] = useState('')
   const [selectedIndustry, setSelectedIndustry] = useState<string>('')
-  const [isBrowseCollapsed, setIsBrowseCollapsed] = useState(false)
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
   const [searchTerm, setSearchTerm] = useState('')
   const [sectorFilter, setSectorFilter] = useState('all')
   const [outlookFilter, setOutlookFilter] = useState('all')
@@ -706,7 +665,10 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
     try {
       setLoading(true)
       setShowResults(true)
-      setIsBrowseCollapsed(true)
+      setCollapsedGroups(Object.fromEntries(
+        [...new Set(industries.map((industry) => getIndustryGroup(industry.name)))]
+          .map((group) => [group, true])
+      ))
       setError('')
       setResults([])
 
@@ -779,29 +741,22 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
                 Jump to Results
               </button>
             )}
-            <button
-              className="btn industry-evaluate-button"
-              onClick={() => selectedIndustry && evaluateIndustry(selectedIndustry)}
-              disabled={loading || !selectedIndustry}
-              title={selectedIndustry ? `Evaluate ${selectedIndustry}` : 'Select an industry first'}
-              type="button"
-            >
-              <span aria-hidden="true">◎</span>
-              {loading ? 'Evaluating...' : selectedIndustry ? `Evaluate ${selectedIndustry}` : 'Select Industry to Evaluate'}
-            </button>
-            <button
-              className="btn btn-secondary industry-collapse-button"
-              onClick={() => setIsBrowseCollapsed((v) => !v)}
-              type="button"
-            >
-              <span aria-hidden="true">{isBrowseCollapsed ? '⌄' : '⌃'}</span>
-              {isBrowseCollapsed ? 'Expand List' : 'Collapse List'}
-            </button>
+            {selectedIndustry && (
+              <button
+                className="btn industry-evaluate-button"
+                onClick={() => evaluateIndustry(selectedIndustry)}
+                disabled={loading}
+                aria-label={loading ? `Evaluating ${selectedIndustry}` : `Evaluate ${selectedIndustry}`}
+                title={loading ? `Evaluating ${selectedIndustry}` : `Evaluate ${selectedIndustry}`}
+                type="button"
+              >
+                <span aria-hidden="true">◎</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {!isBrowseCollapsed && (
-          <>
+        <>
             <div className="industry-search">
               <span aria-hidden="true" className="industry-search-icon">⌕</span>
               <input
@@ -862,61 +817,83 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
               <div className="industry-groups">
                 {sortedGroups.map(({ group, items, totalStocks }) => (
                   <section className="industry-group" key={group} aria-label={`${group} industries`}>
-                    <div className="industry-group-heading">
-                      <div className="industry-group-title">
-                        <IndustryIcon name={group} />
-                        <h3>{group}</h3>
-                      </div>
-                      <span>{items.length} industries · {totalStocks.toLocaleString()} stocks</span>
-                    </div>
-
-                    <div className="industry-card-grid">
-                      {items.map((industry) => {
-                        const proxySymbol = getIndustryProxySymbol(industry.name)
-                        const proxy = industryProxies?.proxies[proxySymbol] ?? null
-                        const outlook = getIndustryMarketOutlook(industry.name, market, proxy)
-                        const drivers = getIndustryMarketDrivers(industry.name, market)
-                        const isSelected = selectedIndustry === industry.name
-                        return (
-                          <button
-                            key={industry.name}
-                            className={`industry-card${isSelected ? ' selected' : ''}`}
-                            onClick={() => setSelectedIndustry(industry.name)}
-                            type="button"
-                            aria-pressed={isSelected}
-                          >
-                            <div className="industry-card-heading">
-                              <IndustryIcon name={industry.name} />
-                              <div className="industry-card-name">
-                                <h4>{industry.name}</h4>
-                                <span>{industry.count.toLocaleString()} stocks</span>
+                            <div className="industry-group-heading">
+                              <div className="industry-group-title">
+                                <IndustryIcon name={group} />
+                                <h3>{group}</h3>
                               </div>
-                              <span
-                                className={`industry-outlook-badge outlook-${outlook.kind}`}
-                                role="img"
-                                aria-label={`Market outlook: ${outlook.label}. ${outlook.reason}`}
-                                title={`${outlook.label}: ${outlook.reason}`}
-                              >
-                                <span aria-hidden="true" className="industry-outlook-icon">
-                                  {outlook.kind === 'mixed' ? '−' : outlook.kind.includes('headwind') || outlook.kind === 'headwind' ? '↘' : '↗'}
-                                </span>
-                              </span>
+                              <div className="industry-group-actions">
+                                <span>{items.length} industries · {totalStocks.toLocaleString()} stocks</span>
+                                <button
+                                  className="industry-group-collapse-button"
+                                  type="button"
+                                  aria-label={`${collapsedGroups[group] ? 'Expand' : 'Collapse'} ${group} industries`}
+                                  aria-expanded={!collapsedGroups[group]}
+                                  title={`${collapsedGroups[group] ? 'Expand' : 'Collapse'} ${group} industries`}
+                                  onClick={() => setCollapsedGroups((current) => ({
+                                    ...current,
+                                    [group]: !current[group]
+                                  }))}
+                                >
+                                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                                    <path d={collapsedGroups[group] ? 'm5 8 5 5 5-5' : 'm5 12 5-5 5 5'} />
+                                  </svg>
+                                </button>
+                              </div>
                             </div>
-                            <IndustryMarketDetails
-                              proxy={proxy}
-                              factor={drivers[0] ?? null}
-                              loading={industryProxyLoading}
-                            />
-                          </button>
-                        )
-                      })}
-                    </div>
+
+                            {!collapsedGroups[group] && (
+                              <div className="industry-card-grid">
+                                {items.map((industry) => {
+                                  const proxySymbol = getIndustryProxySymbol(industry.name)
+                                  const proxy = industryProxies?.proxies[proxySymbol] ?? null
+                                  const outlook = getIndustryMarketOutlook(industry.name, market, proxy)
+                                  const drivers = getIndustryMarketDrivers(industry.name, market)
+                                  const isSelected = selectedIndustry === industry.name
+                                  return (
+                                    <button
+                                      key={industry.name}
+                                      className={`industry-card${isSelected ? ' selected' : ''}`}
+                                      onClick={() => setSelectedIndustry(industry.name)}
+                                      type="button"
+                                      aria-pressed={isSelected}
+                                    >
+                                      <div className="industry-card-heading">
+                                        <IndustryIcon name={industry.name} />
+                                        <div className="industry-card-name">
+                                          <h4>{industry.name}</h4>
+                                          <span>{industry.count.toLocaleString()} stocks</span>
+                                        </div>
+                                        <span
+                                          className={`industry-outlook-badge outlook-${outlook.kind}`}
+                                          role="img"
+                                          aria-label={`Market outlook: ${outlook.label}. ${outlook.reason}`}
+                                          title={`${outlook.label}: ${outlook.reason}`}
+                                        >
+                                          <span aria-hidden="true" className="industry-outlook-icon">
+                                            <svg viewBox="0 0 20 20">
+                                              {outlook.kind === 'mixed'
+                                                ? <path d="M4 10h12" />
+                                                : <path d="M4 4 16 16M8 16h8v-8" />}
+                                            </svg>
+                                          </span>
+                                        </span>
+                                      </div>
+                                      <IndustryMarketDetails
+                                        proxy={proxy}
+                                        factor={drivers[0] ?? null}
+                                        loading={industryProxyLoading}
+                                      />
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            )}
                   </section>
                 ))}
               </div>
             )}
-          </>
-        )}
+        </>
 
         {loading && (
           <div className="industry-loading" role="status">
