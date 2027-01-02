@@ -575,7 +575,9 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
   const [industryProxyLoading, setIndustryProxyLoading] = useState(true)
   const [industryProxyError, setIndustryProxyError] = useState('')
   const [selectedIndustry, setSelectedIndustry] = useState<string>('')
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(
+    () => Object.fromEntries(GROUP_ORDER.map((group) => [group, true]))
+  )
   const [searchTerm, setSearchTerm] = useState('')
   const [sectorFilter, setSectorFilter] = useState('all')
   const [outlookFilter, setOutlookFilter] = useState('all')

@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { AnalystRecommendation, StockData } from './types';
 import * as dotenv from 'dotenv';
-import YahooFinance from 'yahoo-finance2';
+import yahooFinance from './yahoo-finance-client';
 
 dotenv.config();
 
@@ -234,11 +234,6 @@ function getAnalystRatingKey(value: string | undefined): string | null {
 export class YFinanceDataFetcher {
   private static lastRequestTime = 0;
   private static readonly MIN_DELAY_MS = 1000;
-  // Keep Yahoo's in-memory cookie and crumb cache across ticker requests.
-  private static readonly yahooFinance = new YahooFinance({
-    suppressNotices: ['yahooSurvey'],
-    validation: { logErrors: false }
-  });
   
   private static async throttle() {
     const now = Date.now();
@@ -254,13 +249,13 @@ export class YFinanceDataFetcher {
   async fetchStockData(symbol: string): Promise<StockData> {
     await YFinanceDataFetcher.throttle();
     const yearStart = new Date(new Date().getFullYear(), 0, 1)
-    const chart = await YFinanceDataFetcher.yahooFinance.chart(symbol, {
+    const chart = await yahooFinance.chart(symbol, {
       period1: yearStart,
       interval: '1d'
     })
 
     await YFinanceDataFetcher.throttle()
-    const fundamentals = await YFinanceDataFetcher.yahooFinance.fundamentalsTimeSeries(symbol, {
+    const fundamentals = await yahooFinance.fundamentalsTimeSeries(symbol, {
       period1: new Date(Date.now() - 5 * 365 * 24 * 60 * 60 * 1000),
       type: 'quarterly',
       module: 'all'
@@ -321,7 +316,7 @@ export class YFinanceDataFetcher {
     let analystRecommendation: AnalystRecommendation | null = null
     try {
       await YFinanceDataFetcher.throttle()
-      const summary = await YFinanceDataFetcher.yahooFinance.quoteSummary(symbol, {
+      const summary = await yahooFinance.quoteSummary(symbol, {
         modules: ['financialData', 'recommendationTrend']
       })
       const financialData = summary.financialData

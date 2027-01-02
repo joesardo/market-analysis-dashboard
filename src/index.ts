@@ -7,6 +7,7 @@ import { IndustryBuilder } from './industry-builder';
 import { PiotroskiEvaluator } from './piotroski-evaluator';
 import { ValueEvaluator } from './value-evaluator';
 import { WatchlistManager } from './watchlist-manager';
+import yahooFinance from './yahoo-finance-client';
 
 interface SummaryResult {
   symbol: string;
@@ -30,13 +31,7 @@ async function resolveQueryToSymbol(
   }
 
   try {
-    const YahooFinance = require('yahoo-finance2').default;
-    const yf = new YahooFinance({
-      suppressNotices: ['yahooSurvey'],
-      validation: { logErrors: false }
-    });
-
-    const searchResult = await yf.search(raw, {
+    const searchResult = await yahooFinance.search(raw, {
       quotesCount: 25,
       newsCount: 0,
       enableFuzzyQuery: true

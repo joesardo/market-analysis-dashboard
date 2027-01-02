@@ -4,6 +4,7 @@ import fs from 'fs'
 import path from 'path'
 import { IndustryBuilder } from './src/industry-builder'
 import { DataFetcher } from './src/data-fetcher'
+import yahooFinance from './src/yahoo-finance-client'
 import { PiotroskiEvaluator } from './src/piotroski-evaluator'
 import { ValueEvaluator } from './src/value-evaluator'
 
@@ -360,12 +361,7 @@ app.get('/api/market/industry-proxies', async (_req: Request, res: Response) => 
   }
 
   try {
-    const YahooFinance = require('yahoo-finance2').default
-    const yf = new YahooFinance({
-      suppressNotices: ['yahooSurvey'],
-      validation: { logErrors: false }
-    })
-    const request = industryProxyRequest ?? fetchIndustryProxies(yf)
+    const request = industryProxyRequest ?? fetchIndustryProxies(yahooFinance)
     industryProxyRequest = request
     const data = await request
     industryProxyCache = { data, fetchedAt: Date.now() }
@@ -387,12 +383,7 @@ app.get('/api/market/rates', async (_req: Request, res: Response) => {
   }
 
   try {
-    const YahooFinance = require('yahoo-finance2').default
-    const yf = new YahooFinance({
-      suppressNotices: ['yahooSurvey'],
-      validation: { logErrors: false }
-    })
-    const request = marketRatesRequest ?? fetchMarketRates(yf)
+    const request = marketRatesRequest ?? fetchMarketRates(yahooFinance)
     marketRatesRequest = request
     const data = await request
     marketRatesCache = { data, fetchedAt: Date.now() }
@@ -430,13 +421,7 @@ app.get('/api/evaluate/symbol/:symbolOrQuery', async (req: Request, res: Respons
 
     // If user did not provide a direct ticker, resolve it from company-name search
     if (!DataFetcher.isValidSymbol(symbol)) {
-      const YahooFinance = require('yahoo-finance2').default
-      const yf = new YahooFinance({
-        suppressNotices: ['yahooSurvey'],
-        validation: { logErrors: false }
-      })
-
-      const searchResult = await yf.search(rawQuery, {
+      const searchResult = await yahooFinance.search(rawQuery, {
         quotesCount: 25,
         newsCount: 0,
         enableFuzzyQuery: true
