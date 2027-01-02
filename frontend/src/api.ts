@@ -225,9 +225,10 @@ export const api = {
   async evaluateIndustryStream(
     industryName: string,
     onResult: (result: Stock) => void,
+    onProgress: (current: number, total: number) => void,
     onComplete: (allResults: Stock[], failedSymbols: string[], failedDetails: StockEvaluationFailure[]) => void,
     onError: (error: string) => void
-  ): Promise<void> {
+  ): Promise<(() => void) | null> {
     try {
       console.log(`[Stream] Connecting to /evaluate/industry-stream for ${industryName}`)
       const url = `${API_URL}/evaluate/industry-stream?industry=${encodeURIComponent(industryName)}`
@@ -256,7 +257,10 @@ export const api = {
           
           if (data.type === 'progress' && data.result) {
             onResult(data.result)
+            onProgress(data.current, data.total)
             allResults.push(data.result)
+          } else if (data.type === 'skipped') {
+            onProgress(data.current, data.total)
           } else if (data.type === 'complete') {
             console.log(`[Stream] Complete`)
             onComplete(data.results || allResults, data.failedSymbols || [], data.failedDetails || [])
@@ -282,9 +286,15 @@ export const api = {
       eventSource.onopen = () => {
         console.log('[Stream] Connection opened')
       }
+
+      return () => {
+        clearTimeout(timeout)
+        eventSource.close()
+      }
     } catch (error) {
       console.error('[Stream] Exception:', error)
       onError(error instanceof Error ? error.message : 'Unknown error')
+      return null
     }
   },
 

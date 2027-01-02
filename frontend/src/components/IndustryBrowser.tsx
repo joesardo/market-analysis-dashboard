@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef } from 'react'
-import { api, IndustryProxyPoint, IndustryProxySnapshot, RatePoint, RatesSnapshot } from '../api'
+import { api, IndustryProxyPoint, IndustryProxySnapshot, RatePoint, RatesSnapshot, Stock } from '../api'
 import { formatInstrumentValue } from '../market-format'
 import AnalystRating from './AnalystRating'
-import MarketCapIndicator from './MarketCapIndicator'
-import { ScoreIndicator } from './ScoreBar'
 import './IndustryBrowser.css'
 
 interface Industry {
   name: string
   count: number
+}
+
+interface IndustryResult extends Stock {
+  piotroskiScore: number
+  valueScore: number
 }
 
 interface IndustryBrowserProps {
@@ -577,17 +580,24 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
   const [sectorFilter, setSectorFilter] = useState('all')
   const [outlookFilter, setOutlookFilter] = useState('all')
   const [sortOrder, setSortOrder] = useState('name-asc')
-  const [loading, setLoading] = useState(false)
+  const [industriesLoading, setIndustriesLoading] = useState(false)
+  const [evaluating, setEvaluating] = useState(false)
+  const [streamProgress, setStreamProgress] = useState({ current: 0, total: 0 })
   const [error, setError] = useState('')
-  const [results, setResults] = useState<any[]>([])
-  const [showResults, setShowResults] = useState(false)
-  const resultsRef = useRef<HTMLDivElement | null>(null)
+  const [results, setResults] = useState<IndustryResult[]>([])
+  const evaluationRunId = useRef(0)
+  const cancelEvaluation = useRef<(() => void) | null>(null)
+
+  useEffect(() => () => {
+    evaluationRunId.current += 1
+    cancelEvaluation.current?.()
+  }, [])
 
   // Load industries from backend
   useEffect(() => {
     const loadIndustries = async () => {
       try {
-        setLoading(true)
+        setIndustriesLoading(true)
         setError('')
 
         const industryData = await api.getIndustries()
@@ -599,7 +609,7 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
       } catch (err) {
         setError('Failed to load industries. Check that the stock API is available.')
       } finally {
-        setLoading(false)
+        setIndustriesLoading(false)
       }
     }
 
@@ -662,31 +672,29 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
     })
 
   const evaluateIndustry = async (industryName: string) => {
+    cancelEvaluation.current?.()
+    cancelEvaluation.current = null
+    const runId = ++evaluationRunId.current
     try {
-      setLoading(true)
-      setShowResults(true)
-      setCollapsedGroups(Object.fromEntries(
-        [...new Set(industries.map((industry) => getIndustryGroup(industry.name)))]
-          .map((group) => [group, true])
-      ))
+      setSelectedIndustry(industryName)
+      setEvaluating(true)
+      setStreamProgress({ current: 0, total: industries.find((industry) => industry.name === industryName)?.count ?? 0 })
       setError('')
       setResults([])
 
-      await api.evaluateIndustryStream(
+      const cancel = await api.evaluateIndustryStream(
         industryName,
         (result) => {
-          // Add each result as it arrives
-          setResults(prev => {
-            const newResults = [...prev, result]
-            return newResults.sort((a: any, b: any) => {
-              if (b.piotroskiScore !== a.piotroskiScore) {
-                return b.piotroskiScore - a.piotroskiScore
-              }
-              return b.valueScore - a.valueScore
-            })
-          })
+          if (runId !== evaluationRunId.current) return
+          setResults((previous) => [...previous, result])
+        },
+        (current, total) => {
+          if (runId === evaluationRunId.current) setStreamProgress({ current, total })
         },
         (allResults, failedSymbols, failedDetails) => {
+          if (runId !== evaluationRunId.current) return
+          cancelEvaluation.current = null
+          setResults(allResults)
           if (failedSymbols.length > 0) {
             const detailsBySymbol = new Map(failedDetails.map(({ symbol, message }) => [symbol, message]))
             const failedPreview = failedSymbols.map((symbol) => {
@@ -700,274 +708,320 @@ function IndustryBrowser({ market }: IndustryBrowserProps) {
           } else if (allResults.length === 0) {
             setError('No stock results were returned.')
           }
-          setLoading(false)
+          setEvaluating(false)
         },
         (error) => {
+          if (runId !== evaluationRunId.current) return
+          cancelEvaluation.current = null
           setError(error || 'Failed to evaluate industry')
-          setLoading(false)
+          setEvaluating(false)
         }
       )
+      if (runId === evaluationRunId.current) cancelEvaluation.current = cancel
+      else cancel?.()
     } catch (err) {
-      setError('Failed to evaluate industry')
-      setLoading(false)
+      if (runId === evaluationRunId.current) {
+        setError(err instanceof Error ? err.message : 'Failed to evaluate industry')
+        setEvaluating(false)
+      }
     }
   }
 
-  const jumpToResults = () => {
-    resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const selectedIndustryCount = industries.find((industry) => industry.name === selectedIndustry)?.count ?? streamProgress.total
+  const sortedResults = [...results].sort((a, b) => (
+    b.piotroskiScore - a.piotroskiScore || b.valueScore - a.valueScore
+  ))
+  const average = (values: (number | null | undefined)[]) => {
+    const available = values.filter((value): value is number => (
+      typeof value === 'number' && Number.isFinite(value)
+    ))
+    return available.length
+      ? available.reduce((sum, value) => sum + value, 0) / available.length
+      : null
   }
+  const averageMarketCap = average(results.map((stock) => stock.market_cap))
+  const averagePiotroski = average(results.map((stock) => stock.piotroskiScore))
+  const averageValue = average(results.map((stock) => stock.valueScore))
+  const compactCurrency = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    notation: 'compact',
+    maximumFractionDigits: 1
+  })
 
   return (
     <div className="industry-browser">
       <h2 className="industry-page-title">Industries</h2>
-
       {error && <div className="error">{error}</div>}
 
-      <section className="card industry-browser-panel" aria-label="Browse industries">
-        <div className="industry-browser-banner">
-          <div className="industry-banner-copy">
+      <div className="industry-layout">
+        <aside className="industry-sidebar card" aria-label="Browse industries">
+          <div className="industry-sidebar-heading">
             <IndustryIcon name="industry" />
             <div>
               <h3>Browse Industries</h3>
-              <p>
-                Explore 120+ granular industry classifications. Outlooks combine market-wide rates, commodity moves,
-                and volatility with each industry’s sensitivities.
-              </p>
+              <p>Explore industry outlooks and select one to stream its stock analysis.</p>
             </div>
           </div>
-          <div className="industry-header-actions">
-            {showResults && results.length > 0 && (
-              <button className="btn btn-secondary" onClick={jumpToResults} type="button">
-                Jump to Results
-              </button>
-            )}
-            {selectedIndustry && (
-              <button
-                className="btn industry-evaluate-button"
-                onClick={() => evaluateIndustry(selectedIndustry)}
-                disabled={loading}
-                aria-label={loading ? `Evaluating ${selectedIndustry}` : `Evaluate ${selectedIndustry}`}
-                title={loading ? `Evaluating ${selectedIndustry}` : `Evaluate ${selectedIndustry}`}
-                type="button"
-              >
-                <span aria-hidden="true">◎</span>
-              </button>
-            )}
+          <div className="industry-search">
+            <span aria-hidden="true" className="industry-search-icon">⌕</span>
+            <input
+              type="search"
+              placeholder="Search industries..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              aria-label="Search industries"
+            />
           </div>
-        </div>
-
-        <>
-            <div className="industry-search">
-              <span aria-hidden="true" className="industry-search-icon">⌕</span>
-              <input
-                type="search"
-                placeholder="Search industries (e.g., semiconductors, banks, energy...)"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                aria-label="Search industries"
-              />
+          <div className="industry-filters">
+            <label>
+              <span>Sector</span>
+              <select value={sectorFilter} onChange={(e) => setSectorFilter(e.target.value)}>
+                <option value="all">All Sectors</option>
+                {GROUP_ORDER.map((group) => <option key={group} value={group}>{group}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>Outlook</span>
+              <select value={outlookFilter} onChange={(e) => setOutlookFilter(e.target.value)}>
+                <option value="all">All Outlooks</option>
+                <option value="tailwind">Tailwind</option>
+                <option value="mild-tailwind">Mild Tailwind</option>
+                <option value="mixed">Mixed</option>
+                <option value="mild-headwind">Mild Headwind</option>
+                <option value="headwind">Headwind</option>
+              </select>
+            </label>
+            <label>
+              <span>Sort By</span>
+              <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)}>
+                <option value="name-asc">Industry Name (A–Z)</option>
+                <option value="stocks-desc">Most Stocks</option>
+                <option value="stocks-asc">Fewest Stocks</option>
+              </select>
+            </label>
+          </div>
+          <p className="industry-market-note">
+            <span aria-hidden="true">ⓘ</span>
+            ETF proxies approximate industry performance; they are not exact baskets.
+          </p>
+          {industryProxyError && (
+            <p className="industry-proxy-warning" role="status">
+              Industry ETF data unavailable: {industryProxyError}. Rate and commodity signals remain available.
+            </p>
+          )}
+          {industriesLoading ? (
+            <div className="industry-empty-state">Loading industries…</div>
+          ) : filteredIndustries.length === 0 ? (
+            <div className="industry-empty-state">
+              {industries.length === 0
+                ? 'No industries available'
+                : 'No industries match these filters. Try changing your search or selections.'}
             </div>
-
-            <div className="industry-filters">
-              <label>
-                <span>Sector</span>
-                <select value={sectorFilter} onChange={(e) => setSectorFilter(e.target.value)}>
-                  <option value="all">All Sectors</option>
-                  {GROUP_ORDER.map((group) => <option key={group} value={group}>{group}</option>)}
-                </select>
-              </label>
-              <label>
-                <span>Outlook</span>
-                <select value={outlookFilter} onChange={(e) => setOutlookFilter(e.target.value)}>
-                  <option value="all">All Outlooks</option>
-                  <option value="tailwind">Tailwind</option>
-                  <option value="mild-tailwind">Mild Tailwind</option>
-                  <option value="mixed">Mixed</option>
-                  <option value="mild-headwind">Mild Headwind</option>
-                  <option value="headwind">Headwind</option>
-                </select>
-              </label>
-              <label>
-                <span>Sort By</span>
-                <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)}>
-                  <option value="name-asc">Industry Name (A–Z)</option>
-                  <option value="stocks-desc">Most Stocks</option>
-                  <option value="stocks-asc">Fewest Stocks</option>
-                </select>
-              </label>
-              <div className="industry-market-note">
-                <span aria-hidden="true">ⓘ</span>
-                ETF proxies approximate industry performance; they are not exact baskets.
-              </div>
-            </div>
-
-            {industryProxyError && (
-              <p className="industry-proxy-warning" role="status">
-                Industry ETF data unavailable: {industryProxyError}. Rate and commodity signals remain available.
-              </p>
-            )}
-
-            {loading ? null : filteredIndustries.length === 0 ? (
-              <div className="industry-empty-state">
-                {industries.length === 0
-                  ? 'No industries available'
-                  : 'No industries match these filters. Try changing your search or selections.'}
-              </div>
-            ) : (
-              <div className="industry-groups">
-                {sortedGroups.map(({ group, items, totalStocks }) => (
-                  <section className="industry-group" key={group} aria-label={`${group} industries`}>
-                            <div className="industry-group-heading">
-                              <div className="industry-group-title">
-                                <IndustryIcon name={group} />
-                                <h3>{group}</h3>
+          ) : (
+            <div className="industry-groups">
+              {sortedGroups.map(({ group, items, totalStocks }) => (
+                <section className="industry-group" key={group} aria-label={`${group} industries`}>
+                  <div className="industry-group-heading">
+                    <div className="industry-group-title">
+                      <IndustryIcon name={group} />
+                      <h3>{group}</h3>
+                    </div>
+                    <div className="industry-group-actions">
+                      <span>{items.length} · {totalStocks.toLocaleString()}</span>
+                      <button
+                        className="industry-group-collapse-button"
+                        type="button"
+                        aria-label={`${collapsedGroups[group] ? 'Expand' : 'Collapse'} ${group} industries`}
+                        aria-expanded={!collapsedGroups[group]}
+                        title={`${collapsedGroups[group] ? 'Expand' : 'Collapse'} ${group} industries`}
+                        onClick={() => setCollapsedGroups((current) => ({
+                          ...current,
+                          [group]: !current[group]
+                        }))}
+                      >
+                        <svg viewBox="0 0 20 20" aria-hidden="true">
+                          <path d={collapsedGroups[group] ? 'm5 8 5 5 5-5' : 'm5 12 5-5 5 5'} />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                  {!collapsedGroups[group] && (
+                    <div className="industry-card-grid">
+                      {items.map((industry) => {
+                        const proxySymbol = getIndustryProxySymbol(industry.name)
+                        const proxy = industryProxies?.proxies[proxySymbol] ?? null
+                        const outlook = getIndustryMarketOutlook(industry.name, market, proxy)
+                        const drivers = getIndustryMarketDrivers(industry.name, market)
+                        const isSelected = selectedIndustry === industry.name
+                        return (
+                          <button
+                            key={industry.name}
+                            className={`industry-card${isSelected ? ' selected' : ''}`}
+                            onClick={() => void evaluateIndustry(industry.name)}
+                            type="button"
+                            aria-pressed={isSelected}
+                          >
+                            <div className="industry-card-heading">
+                              <IndustryIcon name={industry.name} />
+                              <div className="industry-card-name">
+                                <h4>{industry.name}</h4>
+                                <span>
+                                  {industry.count.toLocaleString()} {industry.count === 1 ? 'stock' : 'stocks'}
+                                </span>
                               </div>
-                              <div className="industry-group-actions">
-                                <span>{items.length} industries · {totalStocks.toLocaleString()} stocks</span>
-                                <button
-                                  className="industry-group-collapse-button"
-                                  type="button"
-                                  aria-label={`${collapsedGroups[group] ? 'Expand' : 'Collapse'} ${group} industries`}
-                                  aria-expanded={!collapsedGroups[group]}
-                                  title={`${collapsedGroups[group] ? 'Expand' : 'Collapse'} ${group} industries`}
-                                  onClick={() => setCollapsedGroups((current) => ({
-                                    ...current,
-                                    [group]: !current[group]
-                                  }))}
-                                >
-                                  <svg viewBox="0 0 20 20" aria-hidden="true">
-                                    <path d={collapsedGroups[group] ? 'm5 8 5 5 5-5' : 'm5 12 5-5 5 5'} />
+                              <span
+                                className={`industry-outlook-badge outlook-${outlook.kind}`}
+                                role="img"
+                                aria-label={`Market outlook: ${outlook.label}. ${outlook.reason}`}
+                                title={`${outlook.label}: ${outlook.reason}`}
+                              >
+                                <span aria-hidden="true" className="industry-outlook-icon">
+                                  <svg viewBox="0 0 20 20">
+                                    {outlook.kind === 'mixed'
+                                      ? <path d="M4 10h12" />
+                                      : <path d="M4 4 16 16M8 16h8v-8" />}
                                   </svg>
-                                </button>
-                              </div>
+                                </span>
+                              </span>
                             </div>
+                            <IndustryMarketDetails
+                              proxy={proxy}
+                              factor={drivers[0] ?? null}
+                              loading={industryProxyLoading}
+                            />
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </section>
+              ))}
+            </div>
+          )}
+        </aside>
 
-                            {!collapsedGroups[group] && (
-                              <div className="industry-card-grid">
-                                {items.map((industry) => {
-                                  const proxySymbol = getIndustryProxySymbol(industry.name)
-                                  const proxy = industryProxies?.proxies[proxySymbol] ?? null
-                                  const outlook = getIndustryMarketOutlook(industry.name, market, proxy)
-                                  const drivers = getIndustryMarketDrivers(industry.name, market)
-                                  const isSelected = selectedIndustry === industry.name
-                                  return (
-                                    <button
-                                      key={industry.name}
-                                      className={`industry-card${isSelected ? ' selected' : ''}`}
-                                      onClick={() => setSelectedIndustry(industry.name)}
-                                      type="button"
-                                      aria-pressed={isSelected}
-                                    >
-                                      <div className="industry-card-heading">
-                                        <IndustryIcon name={industry.name} />
-                                        <div className="industry-card-name">
-                                          <h4>{industry.name}</h4>
-                                          <span>{industry.count.toLocaleString()} stocks</span>
-                                        </div>
-                                        <span
-                                          className={`industry-outlook-badge outlook-${outlook.kind}`}
-                                          role="img"
-                                          aria-label={`Market outlook: ${outlook.label}. ${outlook.reason}`}
-                                          title={`${outlook.label}: ${outlook.reason}`}
-                                        >
-                                          <span aria-hidden="true" className="industry-outlook-icon">
-                                            <svg viewBox="0 0 20 20">
-                                              {outlook.kind === 'mixed'
-                                                ? <path d="M4 10h12" />
-                                                : <path d="M4 4 16 16M8 16h8v-8" />}
-                                            </svg>
-                                          </span>
-                                        </span>
-                                      </div>
-                                      <IndustryMarketDetails
-                                        proxy={proxy}
-                                        factor={drivers[0] ?? null}
-                                        loading={industryProxyLoading}
-                                      />
-                                    </button>
-                                  )
-                                })}
-                              </div>
-                            )}
-                  </section>
-                ))}
+        <section className="industry-workspace card" aria-label="Industry stock summary">
+          <header className="industry-summary-header">
+            <div className="industry-summary-title">
+              <span className="market-eyebrow">INDUSTRY SUMMARY</span>
+              <h3>{selectedIndustry || 'Select an industry'}</h3>
+              <p>
+                {selectedIndustry
+                  ? `${results.length} of ${selectedIndustryCount.toLocaleString()} ${selectedIndustryCount === 1 ? 'stock' : 'stocks'} loaded`
+                  : 'Choose an industry from the browser to view its live analysis.'}
+              </p>
+            </div>
+            <div className="industry-summary-actions">
+              {selectedIndustry && (
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => void evaluateIndustry(selectedIndustry)}
+                  disabled={evaluating}
+                  type="button"
+                >
+                  {evaluating ? 'Loading…' : 'Refresh'}
+                </button>
+              )}
+              {selectedIndustry && (
+                <span
+                  className="industry-load-status"
+                  role="status"
+                  aria-live="polite"
+                  aria-label={`Loaded ${results.length} results; ${streamProgress.current} of ${streamProgress.total || selectedIndustryCount} stocks processed`}
+                >
+                  {evaluating
+                    ? `Loaded ${results.length}/${selectedIndustryCount}`
+                    : `${results.length} loaded`}
+                </span>
+              )}
+            </div>
+          </header>
+
+          {selectedIndustry ? (
+            <>
+              <div className="industry-kpi-grid">
+                <article className="industry-kpi-card">
+                  <span>Average Market Cap</span>
+                  <strong>{averageMarketCap === null ? '—' : compactCurrency.format(averageMarketCap)}</strong>
+                </article>
+                <article className="industry-kpi-card">
+                  <span>Average F-Score</span>
+                  <strong>{averagePiotroski === null ? '—' : `${averagePiotroski.toFixed(1)} / 9`}</strong>
+                </article>
+                <article className="industry-kpi-card">
+                  <span>Average Value Score</span>
+                  <strong>{averageValue === null ? '—' : `${averageValue.toFixed(1)} / 100`}</strong>
+                </article>
               </div>
-            )}
-        </>
-
-        {loading && (
-          <div className="industry-loading" role="status">
-            <span className="industry-spinner" />
-            <span>Fetching stocks...</span>
-          </div>
-        )}
-      </section>
-
-      {showResults && results.length > 0 && (
-        <div ref={resultsRef} className="card" style={{
-          animation: 'fadeIn 0.3s ease-in',
-          opacity: 1,
-        }}>
-          <div className="card-title">📊 SUMMARY - {selectedIndustry} Industry ({results.length} stocks)</div>
-          <table>
-            <thead>
-              <tr>
-                <th>Symbol</th>
-                <th>Company</th>
-                <th>Market Cap</th>
-                <th>Piotroski F-Score</th>
-                <th>Value Score</th>
-                <th>Analyst Rating</th>
-              </tr>
-            </thead>
-            <tbody>
-              {results
-                .sort((a, b) => b.piotroskiScore - a.piotroskiScore)
-                .map((stock) => (
-                  <tr key={stock.symbol}>
-                    <td><strong>{stock.symbol}</strong></td>
-                    <td style={{ fontSize: '0.875rem', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{stock.company_name}</td>
-                    <td>
-                      <MarketCapIndicator marketCap={stock.market_cap} category={stock.market_cap_category} />
-                    </td>
-                    <td><ScoreIndicator score={stock.piotroskiScore} max={9} /></td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <ScoreIndicator score={stock.valueScore} max={100} />
-                        {stock.valueWarning ? (
-                          <span title={stock.valueWarning} style={{ cursor: 'help' }}>⚠️</span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td><AnalystRating recommendation={stock.analyst_recommendation} /></td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <style>{`
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(-10px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes spin {
-          from {
-            transform: rotate(0deg);
-          }
-          to {
-            transform: rotate(360deg);
-          }
-        }
-      `}</style>
+              {results.length > 0 ? (
+                <div className="industry-table-wrap">
+                  <table className="industry-summary-table">
+                    <thead>
+                      <tr>
+                        <th>Company</th>
+                        <th>Market Cap</th>
+                        <th>Piotroski F-Score</th>
+                        <th>Value Score</th>
+                        <th>Analyst Rating</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedResults.map((stock) => {
+                        const marketCap = typeof stock.market_cap === 'number' && stock.market_cap > 0
+                          ? compactCurrency.format(stock.market_cap)
+                          : 'Unavailable'
+                        const fScoreTone = stock.piotroskiScore >= 6 ? 'good' : stock.piotroskiScore >= 4 ? 'mixed' : 'weak'
+                        const valueTone = stock.valueScore >= 70 ? 'good' : stock.valueScore >= 40 ? 'mixed' : 'weak'
+                        return (
+                          <tr key={stock.symbol}>
+                            <td>
+                              <div className="industry-company-cell">
+                                <strong>{stock.symbol}</strong>
+                                <span title={stock.company_name}>{stock.company_name}</span>
+                              </div>
+                            </td>
+                            <td>
+                              <span className="industry-market-cap-badge" title={stock.market_cap_category || 'Market cap'}>
+                                {marketCap}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="industry-score-cell">
+                                <strong>{stock.piotroskiScore}<small>/9</small></strong>
+                                <span className="industry-score-track" role="progressbar" aria-label={`${stock.symbol} Piotroski F-Score`} aria-valuenow={stock.piotroskiScore} aria-valuemin={0} aria-valuemax={9}>
+                                  <span className={`industry-score-fill ${fScoreTone}`} style={{ width: `${Math.max(0, Math.min(100, stock.piotroskiScore / 9 * 100))}%` }} />
+                                </span>
+                              </div>
+                            </td>
+                            <td>
+                              <span className={`industry-value-badge ${valueTone}`}>{Math.round(stock.valueScore)}</span>
+                              {stock.valueWarning && <span className="industry-value-warning" title={stock.valueWarning}>!</span>}
+                            </td>
+                            <td className="industry-analyst-cell">
+                              <AnalystRating recommendation={stock.analyst_recommendation} />
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="industry-summary-empty" role={evaluating ? 'status' : undefined}>
+                  {evaluating
+                    ? 'Waiting for the first stock result…'
+                    : 'No stock results are available. Refresh to try again.'}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="industry-summary-empty">
+              Industry KPIs and streamed stock results will appear here.
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   )
 }

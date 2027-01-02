@@ -2,6 +2,368 @@
   color: var(--text-primary);
 }
 
+.industry-layout {
+  display: grid;
+  grid-template-columns: minmax(270px, 330px) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.industry-sidebar,
+.industry-workspace {
+  min-width: 0;
+  margin: 0;
+  border-color: #12355a;
+  border-radius: 1rem;
+  background:
+    radial-gradient(ellipse at 75% 0%, rgba(0, 115, 214, 0.1), transparent 38%),
+    linear-gradient(145deg, #07172d, #061326 70%);
+  box-shadow: inset 0 1px 0 rgba(79, 173, 255, 0.06);
+}
+
+.industry-sidebar {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 1rem;
+  scrollbar-color: #294b6c transparent;
+  scrollbar-width: thin;
+}
+
+.industry-sidebar-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 0.85rem;
+}
+
+.industry-sidebar-heading h3,
+.industry-summary-title h3 {
+  margin: 0;
+  color: #f0f6ff;
+  font-size: 1.05rem;
+}
+
+.industry-sidebar-heading p {
+  margin: 0.25rem 0 0;
+  color: #a9bdd5;
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.industry-sidebar .industry-search {
+  margin-bottom: 0.65rem;
+}
+
+.industry-sidebar .industry-filters {
+  grid-template-columns: 1fr;
+  gap: 0.55rem;
+  margin-bottom: 0.65rem;
+}
+
+.industry-sidebar .industry-market-note {
+  justify-self: stretch;
+  min-height: auto;
+  margin: 0 0 0.75rem;
+  font-size: 0.66rem;
+  line-height: 1.35;
+}
+
+.industry-sidebar .industry-group-heading {
+  margin-bottom: 0.5rem;
+}
+
+.industry-sidebar .industry-group-title {
+  gap: 0.45rem;
+}
+
+.industry-sidebar .industry-group-title .industry-icon {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+
+.industry-sidebar .industry-group-title h3 {
+  font-size: 0.88rem;
+}
+
+.industry-sidebar .industry-group-actions > span {
+  padding: 0.2rem 0.4rem;
+  font-size: 0.65rem;
+}
+
+.industry-sidebar .industry-groups {
+  gap: 0.85rem;
+}
+
+.industry-sidebar .industry-card-grid {
+  grid-template-columns: 1fr;
+  gap: 0.4rem;
+}
+
+.industry-sidebar .industry-card {
+  padding: 0.6rem;
+  border-radius: 0.65rem;
+}
+
+.industry-sidebar .industry-card .industry-icon {
+  width: 2rem;
+  height: 2rem;
+}
+
+.industry-sidebar .industry-card .industry-icon svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.industry-sidebar .industry-market-details {
+  margin-top: 0.45rem;
+}
+
+.industry-workspace {
+  min-height: 22rem;
+  padding: 1.15rem;
+}
+
+.industry-summary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.industry-summary-title {
+  min-width: 0;
+}
+
+.industry-summary-title h3 {
+  margin-top: 0.2rem;
+  font-size: clamp(1.15rem, 2vw, 1.55rem);
+}
+
+.industry-summary-title p {
+  margin: 0.3rem 0 0;
+  color: #9fb5cf;
+  font-size: 0.75rem;
+}
+
+.industry-summary-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  flex: 0 0 auto;
+}
+
+.industry-summary-actions .btn {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.73rem;
+}
+
+.industry-load-status {
+  padding: 0.35rem 0.6rem;
+  border: 1px solid rgba(69, 148, 212, 0.35);
+  border-radius: 999px;
+  background: rgba(31, 92, 143, 0.18);
+  color: #b6dafa;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.industry-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.industry-kpi-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.8rem;
+  border: 1px solid rgba(50, 89, 128, 0.78);
+  border-radius: 0.7rem;
+  background: linear-gradient(145deg, rgba(15, 39, 67, 0.88), rgba(7, 24, 44, 0.88));
+}
+
+.industry-kpi-card span {
+  color: #9fb5cf;
+  font-size: 0.68rem;
+}
+
+.industry-kpi-card strong {
+  overflow: hidden;
+  color: #eff7ff;
+  font-size: clamp(1rem, 1.8vw, 1.35rem);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.industry-summary-empty {
+  display: flex;
+  min-height: 10rem;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  border: 1px dashed #294b6c;
+  border-radius: 0.75rem;
+  color: #9fb5cf;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.industry-table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(43, 74, 108, 0.72);
+  border-radius: 0.75rem;
+}
+
+.industry-summary-table {
+  min-width: 700px;
+  font-size: 0.76rem;
+}
+
+.industry-summary-table th {
+  padding: 0.7rem 0.8rem;
+  border-bottom: 1px solid #294666;
+  background: rgba(11, 31, 54, 0.95);
+  color: #a9c2dc;
+  font-size: 0.66rem;
+  font-weight: 650;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+}
+
+.industry-summary-table td {
+  padding: 0.65rem 0.8rem;
+  border-bottom-color: rgba(42, 69, 99, 0.55);
+  vertical-align: middle;
+}
+
+.industry-summary-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.industry-summary-table tbody tr:hover {
+  background: rgba(35, 83, 129, 0.16);
+}
+
+.industry-company-cell {
+  display: flex;
+  min-width: 10rem;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.industry-company-cell strong {
+  color: #edf6ff;
+  font-size: 0.81rem;
+  letter-spacing: 0.02em;
+}
+
+.industry-company-cell span {
+  overflow: hidden;
+  max-width: 15rem;
+  color: #93a9c2;
+  font-size: 0.67rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.industry-market-cap-badge,
+.industry-value-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.55rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid rgba(93, 131, 167, 0.3);
+  border-radius: 999px;
+  background: rgba(74, 105, 137, 0.14);
+  color: #c4d6e8;
+  font-size: 0.69rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.industry-score-cell {
+  display: grid;
+  width: 4.75rem;
+  gap: 0.35rem;
+}
+
+.industry-score-cell strong {
+  color: #e7f2ff;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.industry-score-cell strong small {
+  margin-left: 0.12rem;
+  color: #829ab4;
+  font-size: 0.63rem;
+  font-weight: 500;
+}
+
+.industry-score-track {
+  display: block;
+  height: 0.28rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(114, 139, 165, 0.2);
+}
+
+.industry-score-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.industry-score-fill.good {
+  background: #49bd96;
+}
+
+.industry-score-fill.mixed {
+  background: #c2a75b;
+}
+
+.industry-score-fill.weak {
+  background: #bd7378;
+}
+
+.industry-value-badge.good {
+  border-color: rgba(73, 189, 150, 0.25);
+  background: rgba(73, 189, 150, 0.12);
+  color: #91ddbf;
+}
+
+.industry-value-badge.mixed {
+  border-color: rgba(194, 167, 91, 0.25);
+  background: rgba(194, 167, 91, 0.12);
+  color: #e0cb8b;
+}
+
+.industry-value-badge.weak {
+  border-color: rgba(189, 115, 120, 0.25);
+  background: rgba(189, 115, 120, 0.12);
+  color: #e3a1a5;
+}
+
+.industry-value-warning {
+  margin-left: 0.3rem;
+  color: #e0bf79;
+  cursor: help;
+  font-size: 0.8rem;
+}
+
+.industry-analyst-cell > div {
+  min-width: 120px !important;
+}
+
 .industry-page-title {
   margin: 0 0 1rem;
   font-size: 1.25rem;
@@ -550,6 +912,10 @@
 }
 
 @media (max-width: 1050px) {
+  .industry-layout {
+    grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
+  }
+
   .industry-filters {
     grid-template-columns: repeat(3, minmax(120px, 1fr));
   }
@@ -565,6 +931,23 @@
 }
 
 @media (max-width: 700px) {
+  .industry-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .industry-sidebar {
+    position: static;
+    max-height: min(60vh, 38rem);
+  }
+
+  .industry-sidebar .industry-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .industry-sidebar .industry-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .industry-browser-panel {
     padding: 0.85rem;
   }
@@ -595,9 +978,37 @@
   .industry-market-note {
     grid-column: 1 / -1;
   }
+
+  .industry-workspace {
+    padding: 0.85rem;
+  }
 }
 
 @media (max-width: 480px) {
+  .industry-sidebar .industry-filters,
+  .industry-sidebar .industry-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .industry-summary-header {
+    align-items: flex-start;
+  }
+
+  .industry-summary-actions {
+    align-items: flex-end;
+    flex-direction: column-reverse;
+  }
+
+  .industry-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .industry-kpi-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
   .industry-card-grid {
     grid-template-columns: 1fr;
   }

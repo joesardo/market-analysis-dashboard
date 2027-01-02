@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { StockData } from './types';
+import { AnalystRecommendation, StockData } from './types';
 import * as dotenv from 'dotenv';
 import YahooFinance from 'yahoo-finance2';
 
@@ -213,6 +213,20 @@ function finiteNumber(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+function getAnalystRatingKey(value: string | undefined): string | null {
+  if (!value) return null
+
+  const ratings: Record<string, string> = {
+    strongbuy: 'Strong Buy',
+    buy: 'Buy',
+    hold: 'Hold',
+    underperform: 'Underperform',
+    sell: 'Sell',
+    strongsell: 'Strong Sell'
+  }
+  return ratings[value.replace(/[\s_-]/g, '').toLowerCase()] ?? null
+}
+
 /**
  * YFinance data fetcher using yahoo-finance2
  * Uses Yahoo chart and fundamentals time-series endpoints, which do not require a crumb.
@@ -304,11 +318,42 @@ export class YFinanceDataFetcher {
     const currentAssets = finiteNumber(latest.currentAssets)
     const currentLiabilities = finiteNumber(latest.currentLiabilities)
     const totalDebt = finiteNumber(latest.totalDebt)
+    let analystRecommendation: AnalystRecommendation | null = null
+    try {
+      await YFinanceDataFetcher.throttle()
+      const summary = await YFinanceDataFetcher.yahooFinance.quoteSummary(symbol, {
+        modules: ['financialData', 'recommendationTrend']
+      })
+      const financialData = summary.financialData
+      const trend = summary.recommendationTrend?.trend.find((item) => item.period === '0m')
+        ?? summary.recommendationTrend?.trend[0]
+      const voteCount = trend
+        ? trend.strongBuy + trend.buy + trend.hold + trend.sell + trend.strongSell
+        : null
+      const analystCount = finiteNumber(financialData?.numberOfAnalystOpinions) ?? voteCount
+      const rating = getAnalystRatingKey(financialData?.recommendationKey)
+
+      if (rating || analystCount !== null || trend) {
+        analystRecommendation = {
+          rating,
+          analystCount,
+          recommendationMean: finiteNumber(financialData?.recommendationMean),
+          targetMeanPrice: finiteNumber(financialData?.targetMeanPrice),
+          strongBuy: trend?.strongBuy ?? null,
+          buy: trend?.buy ?? null,
+          hold: trend?.hold ?? null,
+          sell: trend?.sell ?? null,
+          strongSell: trend?.strongSell ?? null
+        }
+      }
+    } catch (error) {
+      console.warn(`Failed to fetch analyst recommendations for ${symbol}: ${error instanceof Error ? error.message : String(error)}`)
+    }
 
     return {
       symbol: symbol.toUpperCase(),
       company_name: chart.meta.longName || chart.meta.shortName || symbol.toUpperCase(),
-      analyst_recommendation: null,
+      analyst_recommendation: analystRecommendation,
       price,
       pe_ratio: eps !== null && eps !== 0 ? price / eps : null,
       pb_ratio: bookValue !== null && bookValue > 0 ? price / bookValue : null,

@@ -53,15 +53,16 @@ function AnalystRating({ recommendation }: AnalystRatingProps) {
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: distributionAvailable ? '0.3rem' : 0 }}>
         <span style={{
           display: 'inline-block',
-          padding: '0.25rem 0.55rem',
-          borderRadius: '0.25rem',
+          padding: '0.22rem 0.55rem',
+          border: `1px solid ${color}55`,
+          borderRadius: '999px',
           fontSize: '0.75rem',
-          fontWeight: 700,
+          fontWeight: 650,
           color,
-          backgroundColor: `${color}22`,
+          backgroundColor: `${color}14`,
           whiteSpace: 'nowrap'
         }}>
-          {rating ?? 'N/A'}
+          {rating ?? 'No rating'}
         </span>
         {recommendation?.analystCount !== null && recommendation?.analystCount !== undefined && (
           <span style={{ color: 'var(--text-secondary)', fontSize: '0.7rem', whiteSpace: 'nowrap' }}>
